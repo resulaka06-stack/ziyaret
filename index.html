@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.dropboxapi.com https://content.dropboxapi.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.dropboxapi.com https://content.dropboxapi.com https://nominatim.openstreetmap.org; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0a7d5c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kafe Ziyaret">
@@ -36,7 +36,13 @@
           <label>Yetkili ismi<input name="yetkili"></label>
           <label>Telefon numarası<input name="telefon" type="tel"></label>
           <label>Mail adresi<input name="mail" type="email" autocapitalize="off"></label>
-          <label>Adres<textarea name="adres" rows="2"></textarea></label>
+          <div>
+            <label>Adres<textarea name="adres" rows="3"></textarea></label>
+            <button id="konum" type="button">Bulunduğum yerin adresini yaz</button>
+            <a id="haritaAc" class="dugme" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Google Haritalar’da aç</a>
+            <p id="konumBilgi" class="rNot" role="status"></p>
+            <small>Adres verisi: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></small>
+          </div>
         </div>
       </div>
       <div class="kart"><h2>Donanım</h2>

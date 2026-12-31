@@ -4,6 +4,7 @@ import { gonder, DosyaDegisti } from './senkron.js';
 import * as dbx from './dropbox.js';
 import { kucult } from './foto.js';
 import { raporla, ilBul, csv, tekrarlar, karsilastir, kafeAnahtari, takip, ziyaretNumaralari } from './rapor.js';
+import { konumAl, adresBul, koordinatOku, koordinatYaz } from './konum.js';
 import { fotolariGonder } from './fotosenkron.js';
 import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE } from './oneri.js';
 
@@ -130,7 +131,7 @@ function kayittanForm(k) {
 }
 function formAc(k = null, yeniKimlik = kimlik()) {
   acik = k; formKimlik = k?.id ?? yeniKimlik; yeniOnaylandi = false; eskiyeFoto = null;
-  $('#yeniZiyaret').hidden = !eskiMi(k);
+  $('#yeniZiyaret').hidden = !eskiMi(k); $('#konumBilgi').textContent = '';
   formDoldur(k ? kayittanForm(k) : { tarih: bugun() });
   ilk = formOku();
   $('#sil').hidden = !(k && k.kaynak === 'yeni' && k.durum === 'bekliyor');
@@ -504,6 +505,33 @@ function karsiGoster() {
         el('tr', {}, el('th', { className: 'kAd', colSpan: 2, scope: 'rowgroup' }, s.ad, ...(s.degisti ? [el('span', { className: 'kFark', textContent: s.fark })] : []))),
         el('tr', {}, el('td', { textContent: s.ilk || '–' }), el('td', { textContent: s.sonra || '–' })))))));
 }
+// ---- Bulunulan yerin adresi (sonradan elle düzeltilebilir) ----
+async function konumdanAdres() {
+  const g = form.elements.adres, bilgi = m => { $('#konumBilgi').textContent = m; };
+  let izin = await db.ayarOku('konumIzni');
+  if (!izin) {
+    izin = await sor('Adresi bulmak için bulunduğunuz konum OpenStreetMap harita hizmetine gönderilir. Kafe adı ve diğer bilgiler gönderilmez.', [['Kabul et, adresi bul', 'adres', 'ana'], ['Gönderme, yalnızca koordinat yaz', 'koordinat'], ['Vazgeç', '']]);
+    if (!izin) return;
+    if (izin === 'adres') await db.ayarYaz('konumIzni', izin);
+  }
+  const once = g.value, sahip = formKimlik, eskiYer = koordinatOku(once);   // internetsizken yazılmış koordinat o yerin adresine çevrilir
+  if (once.trim() && !eskiYer && await sor('Adres alanı dolu. Bulunduğunuz yerin adresiyle değiştirilsin mi?', [['Değiştirme', ''], ['Değiştir', 'evet', 'ana']]) !== 'evet') return;
+  $('#konum').disabled = true;
+  try {
+    if (!eskiYer) bilgi('Konum bulunuyor…');
+    const k = eskiYer ?? await konumAl();
+    let metin = koordinatYaz(k), not = 'Koordinat yazıldı.';
+    if (izin === 'adres') {
+      bilgi('Adres aranıyor…');
+      try { metin = await adresBul(k); not = 'Adres yazıldı. Kontrol edin, yanlışsa elle düzeltin.'; }
+      catch (e) { console.warn(e); not = 'Adres şu an bulunamadı, koordinat yazıldı. İnternet varken düğmeye tekrar basın ya da adresi elle yazın.'; }
+    }
+    if (formKimlik !== sahip) return bilgi('');
+    if (g.value !== once) return bilgi('Siz adresi yazdığınız için değiştirilmedi. Bulunan: ' + metin);
+    g.value = metin; taslakYaz();
+    bilgi(not + (k.sapma > 100 ? ` Konum yaklaşık ${k.sapma} metre şaşabilir.` : ''));
+  } catch (e) { bilgi(e.message); } finally { $('#konum').disabled = false; }
+}
 async function csvIndir() {
   const ad = `Kafe ziyaretleri ${bugun()}.csv`, d = new File([csv(sonRapor.secilen)], ad, { type: 'text/csv' });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [d] })) {   // telefonda paylaş menüsü
@@ -573,6 +601,12 @@ korumali(async () => {
     await db.kayitSil(acik.id); await db.fotoSahibi(acik.id, null); await taslakSil(); await yenile(); formAc(); sayfa('liste'); bildir('Kayıt silindi.');
   });
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => sayfa(b.dataset.sayfa); });
+  $('#konum').onclick = korumali(konumdanAdres);
+  $('#haritaAc').onclick = e => {   // yalnızca adres alanındaki yazı gider
+    const a = form.elements.adres.value.trim().replace(/\s+/g, ' ');
+    if (!a) { e.preventDefault(); $('#konumBilgi').textContent = 'Önce adresi yazın.'; return; }
+    e.currentTarget.href = 'https://www.google.com/maps/search/?' + new URLSearchParams({ api: 1, query: a });
+  };
   $('#yeniZiyaret').onclick = korumali(async () => { fotoBekle(); yeniZiyareteCevir(formOku()); bildir('Yeni ziyaret başladı. Değişenleri güncelleyin.'); });
   $('#karsiAc').onclick = () => {
     karsiKafe = kafeAnahtari(acik); karsiZiyaret = acik.id; $('#rIl').value = '';
