@@ -24,6 +24,7 @@ const YAZ = {
   monitor: ([, m, kod, boy, hz]) => kod ? marka(m) + kod.toUpperCase() : m ? marka(m) + (boy ? boy + ' ' : '') + hz + 'Hz' : '',
 };
 export function modelleriAyir(metin, tur) {
+  if (!KALIP[tur]) return String(metin ?? '').split(/[,;\n]/).map(p => bosluk(p.replace(/\s\d+\s*adet\s*$/i, ''))).filter(Boolean);   // klavye, mouse
   const duz = String(metin ?? '').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return [...duz.matchAll(KALIP[tur])].map(YAZ[tur]).filter(Boolean);
 }
@@ -36,6 +37,8 @@ export const HAZIR_LISTE = {
   monitor: ['Asus VG279QM', 'Asus VG259QM', 'Asus XG27VQ', 'AOC 27 240Hz', 'AOC 24 165Hz', 'BenQ 27 240Hz', 'Samsung 27 240Hz'],
   anakart: ['Asus H310M-K', 'Asus H510M-K', 'Asus H610M-K', 'Asus B650M-K', 'Asus B650M-R', 'Asus Prime B450M-K', 'Asus Prime B760M-K'],
   ekran: ['GTX 1050 Ti', 'GTX 1060', 'GTX 1650', 'GTX 1660 Super', 'RTX 2060', 'RTX 3050', 'RTX 3060', 'RTX 3060 Ti', 'RTX 3070', 'RTX 4060', 'RTX 4060 Ti', 'RTX 4070', 'RTX 5060', 'RTX 5060 Ti', 'RTX 5070'],
+  klavye: ['Logitech G213', 'Logitech G413', 'HyperX Alloy Core', 'HyperX Alloy Origins', 'SteelSeries Apex 3', 'Razer Cynosa', 'Razer BlackWidow', 'Asus TUF Gaming K1', 'Asus ROG Strix Scope'],
+  mouse: ['Logitech G102', 'Logitech G203', 'Logitech G Pro', 'Razer DeathAdder Essential', 'Razer Viper', 'SteelSeries Rival 3', 'HyperX Pulsefire Core', 'Zowie EC2', 'Asus TUF Gaming M3'],
   firmalar: [],
 };
 
@@ -57,14 +60,19 @@ export function onerileriKur(kayitlar, liste) {
     }
     return [...m].map(([a, o]) => ({ a, ...o }));
   };
-  const modeller = (k, ad) => k.satirlar?.[ad]?.map(s => s.model) ?? modelleriAyir(k[ad], ad);
-  return {
+  for (const t in yazilanMarka) for (const k of kayitlar) for (const s of k.satirlar?.[t] ?? []) if (s.marka) yazilanMarka[t].add(bosluk(s.marka));
+  const markalar = Object.fromEntries(Object.keys(MARKALAR).map(t => ['marka_' + t, topla(MARKALAR[t], kayitlar.flatMap(k => modeller(k, t).map(m => markaAyir(m, t).marka)))]));
+  return { ...markalar, ...modelOneri() };
+  function modeller(k, ad) { return k.satirlar?.[ad]?.map(tamAd) ?? modelleriAyir(k[ad], ad); }
+  function modelOneri() { return {
     sehir: topla(ILLER, kayitlar.map(k => bosluk(k.sehir))),
     monitor: topla(liste.monitor, kayitlar.flatMap(k => modeller(k, 'monitor'))),
     anakart: topla(liste.anakart, kayitlar.flatMap(k => modeller(k, 'anakart'))),
     ekran: topla(liste.ekran.map(guzelEkran), kayitlar.flatMap(k => modeller(k, 'ekran')).map(guzelEkran)),
+    klavye: topla(liste.klavye, kayitlar.flatMap(k => modeller(k, 'klavye'))),
+    mouse: topla(liste.mouse, kayitlar.flatMap(k => modeller(k, 'mouse'))),
     firmalar: topla(liste.firmalar, kayitlar.flatMap(k => firmalariAyir(k.firmalar))),
-  };
+  }; }
 }
 
 export function oneriAra(liste, yazi, adet = 8) {
@@ -74,4 +82,34 @@ export function oneriAra(liste, yazi, adet = 8) {
     .slice(0, adet);
 }
 
-export const birlestir = satirlar => satirlar.map(s => s.adet ? `${s.model} ${s.adet} adet` : s.model).join(', ');
+// Excel'de tek hücrede durur: "Asus VG279QM 20 adet"
+export const tamAd = s => [s.marka, s.model].filter(Boolean).join(' ');
+export const birlestir = satirlar => satirlar.map(s => s.adet ? `${tamAd(s)} ${s.adet} adet` : tamAd(s)).join(', ');
+
+// Formdaki marka önerileri; listede olmayan marka da yazılabilir ve sonra önerilir
+const MARKALAR = {
+  monitor: ['Asus', 'AOC', 'BenQ', 'Samsung', 'LG', 'MSI', 'Dell', 'Acer', 'ViewSonic', 'Philips', 'Gigabyte', 'GamePower', 'GameBooster', 'Zowie', 'Monster', 'HP'],
+  anakart: ['Asus', 'MSI', 'Gigabyte', 'ASRock', 'Biostar'],
+  ekran: ['Asus', 'MSI', 'Gigabyte', 'Zotac', 'Palit', 'Inno3D', 'Galax', 'PNY', 'Gainward', 'Sapphire', 'XFX', 'PowerColor', 'Colorful'],
+  klavye: ['Logitech', 'Razer', 'HyperX', 'SteelSeries', 'Asus', 'Corsair', 'Redragon', 'Rampage', 'Everest', 'Bloody', 'A4Tech', 'MSI', 'GamePower', 'GameBooster', 'Monster'],
+  mouse: ['Logitech', 'Razer', 'HyperX', 'SteelSeries', 'Zowie', 'Asus', 'Corsair', 'Redragon', 'Rampage', 'Everest', 'Bloody', 'A4Tech', 'MSI', 'GamePower', 'GameBooster', 'Monster'],
+};
+const yazilanMarka = Object.fromEntries(Object.keys(MARKALAR).map(t => [t, new Set()]));
+export function markaAyir(metin, tur) {
+  const m = bosluk(String(metin ?? '')), a = m.replace(/[ıİ]/g, 'i').toLowerCase();
+  const b = [...MARKALAR[tur], ...yazilanMarka[tur]].sort((x, y) => y.length - x.length)
+    .find(x => { const k = x.replace(/[ıİ]/g, 'i').toLowerCase(); return a === k || a.startsWith(k + ' '); });
+  return b ? { marka: m.slice(0, b.length), model: m.slice(b.length).trim() } : { marka: '', model: m };
+}
+// Marka seçiliyse yalnızca o markanın (ve markasız yazılmış) modelleri, markası tekrarlanmadan
+export function modelOnerileri(liste, marka, tur) {
+  if (!anahtar(marka)) return liste;
+  const s = new Map();
+  for (const o of liste) {
+    const x = markaAyir(o.metin, tur), a = anahtar(x.model);
+    if (!a || (x.marka && anahtar(x.marka) !== anahtar(marka))) continue;
+    const e = s.get(a);
+    if (e) e.sayi += o.sayi; else s.set(a, { a, metin: x.model, sayi: o.sayi });
+  }
+  return [...s.values()];
+}

@@ -1,6 +1,6 @@
 // Uygulama ekranını internetsiz açar. Dosyalar değişince SURUM artırılır.
-const SURUM = 'kafe-15';
-const DOSYALAR = ['./', 'index.html', 'stil.css', 'app.js', 'db.js', 'xlsx.js', 'oneri.js', 'senkron.js', 'dropbox.js', 'foto.js', 'rapor.js', 'konum.js', 'fotosenkron.js', 'manifest.webmanifest', 'ikon-180.png', 'ikon-192.png', 'ikon-512.png'];
+const SURUM = 'kafe-16';
+const DOSYALAR = ['./', 'index.html', 'stil.css', 'app.js', 'db.js', 'xlsx.js', 'oneri.js', 'senkron.js', 'dropbox.js', 'foto.js', 'rapor.js', 'guncel.js', 'konum.js', 'fotosenkron.js', 'manifest.webmanifest', 'ikon-180.png', 'ikon-192.png', 'ikon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(SURUM).then(c => c.addAll(DOSYALAR.map(d => new Request(d, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const ad of await caches.keys()) if (ad.startsWith('kafe-') && ad !== SURUM) await caches.delete(ad);

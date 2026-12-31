@@ -6,12 +6,12 @@ import { kucult } from './foto.js';
 import { raporla, ilBul, csv, tekrarlar, karsilastir, kafeAnahtari, takip, ziyaretNumaralari } from './rapor.js';
 import { konumAl, adresBul, koordinatOku, koordinatYaz } from './konum.js';
 import { fotolariGonder } from './fotosenkron.js';
-import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE } from './oneri.js';
+import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, modelOnerileri } from './oneri.js';
 
 const $ = s => document.querySelector(s);
 const form = $('#form');
 const DUZ = ['sehir', 'kafe', 'tarih', 'yetkili', 'telefon', 'adres', 'pc', 'firmalar', 'mail', 'notlar'];
-const MODEL = ['monitor', 'anakart', 'ekran'];
+const MODEL = ['monitor', 'anakart', 'ekran', 'klavye', 'mouse'];
 const DURUM = { excel: "Excel'de", bekliyor: 'Bekliyor', gonderildi: 'Gönderildi', hata: 'Hata' };
 
 let kayitlar = [], liste = HAZIR_LISTE, oneriler, acik = null, ilk = {}, fotolar = [], formKimlik = null, seritli = true;
@@ -38,7 +38,7 @@ function sor(metin, secenekler) {
 }
 
 // ---- Öneriler ----
-function oneriBagla(girdi, tur, coklu = false) {
+function oneriBagla(girdi, tur, coklu = false, { ara, secince } = {}) {   // ara: öneri listesini, secince: seçilenin yazılışını değiştirir
   const kap = el('div', { className: 'oneriKap' });
   girdi.replaceWith(kap);
   const ul = el('ul', { className: 'oneriler', hidden: true });
@@ -48,12 +48,13 @@ function oneriBagla(girdi, tur, coklu = false) {
   const parca = () => coklu ? girdi.value.split(',').pop() : girdi.value;
   const kapat = () => { ul.hidden = true; secili = -1; };
   const sec = metin => {
+    if (secince) metin = secince(metin);
     girdi.value = coklu ? [...girdi.value.split(',').slice(0, -1).map(s => s.trim()), metin].join(', ') : metin;
     girdi.dispatchEvent(new Event('input', { bubbles: true }));
     kapat();
   };
   const goster = () => {
-    const bulunan = oneriAra(oneriler[tur], parca());
+    const bulunan = oneriAra(ara ? ara() : oneriler[tur], parca());
     if (!bulunan.length || (bulunan.length === 1 && bulunan[0].metin === parca().trim())) return kapat();
     secili = -1;
     ul.replaceChildren(...bulunan.map(o => {
@@ -83,16 +84,22 @@ function oneriBagla(girdi, tur, coklu = false) {
 // ---- Model + adet satırları ----
 const kutu = ad => form.querySelector(`[data-model=${ad}]`);
 function satirEkle(ad, s = {}) {
-  const model = el('input', { className: 'model', value: s.model ?? '', placeholder: 'Model' });
+  if (s.marka == null) s = { ...s, ...markaAyir(s.model, ad) };   // eski kayıt: "Asus VG279QM" -> Asus + VG279QM
+  const marka = el('input', { className: 'marka', value: s.marka, placeholder: 'Marka' });
+  const model = el('input', { className: 'model', value: s.model, placeholder: 'Model / özellik' });
   const adet = el('input', { className: 'adet', value: s.adet ?? '', placeholder: 'Adet', inputMode: 'numeric' });
-  model.setAttribute('aria-label', 'Model'); adet.setAttribute('aria-label', 'Adet');
+  marka.setAttribute('aria-label', 'Marka'); model.setAttribute('aria-label', 'Model veya özellik'); adet.setAttribute('aria-label', 'Adet');
   const sil = el('button', { type: 'button', textContent: '✕' });
   sil.setAttribute('aria-label', 'Satırı sil');
-  const satir = el('div', { className: 'satir' }, model, adet, sil);
+  const satir = el('div', { className: 'satir' }, marka, model, adet, sil);
   sil.onclick = () => { satir.remove(); taslakYaz(); };
   kutu(ad).querySelector('.ekle').before(satir);
-  oneriBagla(model, ad);
-  return model;
+  oneriBagla(marka, 'marka_' + ad);
+  oneriBagla(model, ad, false, {
+    ara: () => modelOnerileri(oneriler[ad], marka.value, ad),
+    secince: m => { if (marka.value.trim()) return m; const x = markaAyir(m, ad); marka.value = x.marka; return x.model; },
+  });
+  return marka;
 }
 function modelDoldur(ad, eski, satirlar) {
   const f = kutu(ad);
@@ -107,8 +114,8 @@ function modelOku(ad) {
   return {
     eski: f.querySelector('.eski')?.value ?? '',
     satirlar: [...f.querySelectorAll('.satir')].map(s => ({
-      model: s.querySelector('.model').value.trim(), adet: s.querySelector('.adet').value.trim(),
-    })).filter(s => s.model || s.adet),
+      marka: s.querySelector('.marka').value.trim(), model: s.querySelector('.model').value.trim(), adet: s.querySelector('.adet').value.trim(),
+    })).filter(s => s.marka || s.model || s.adet),
   };
 }
 
@@ -166,7 +173,7 @@ function hataBul(v) {
   if (v.pc.trim() && !/^\d+$/.test(v.pc.trim())) return ['pc', 'Bilgisayar sayısına yalnızca rakam yazın.'];
   for (const a of MODEL) for (const s of v.model[a].satirlar) {
     const ad = kutu(a).querySelector('legend').textContent;
-    if (!s.model) return [null, `${ad}: adet yazılmış ama model boş.`];
+    if (!s.marka && !s.model) return [null, `${ad}: adet yazılmış ama marka ve model boş.`];
     if (s.adet && !/^\d+$/.test(s.adet)) return [null, `${ad}: adede yalnızca rakam yazın.`];
   }
 }
@@ -438,6 +445,7 @@ function raporGoster() {
     ...kart(rTablo('En uzun süredir gidilmeyen kafeler', [['Kafe', 'ad'], ['Son ziyaret', 'tarih']], r.eskiler.map(k => ({ ad: `${k.kafe.trim()} (${k.sehir.trim()})`, tarih: tr(k.tarih), sayi: 0 })), { cubuk: false, not: 'Dönem seçiminden etkilenmez.' })));
   $('#rDonanim').replaceChildren(
     ...kart(rTablo('Ekran kartları', donanim, r.ekran, { not })), ...kart(rTablo('Anakartlar', donanim, r.anakart, { not })), ...kart(rTablo('Monitörler', donanim, r.monitor, { not })),
+    ...kart(rTablo('Klavyeler', donanim, r.klavye, { not })), ...kart(rTablo('Mouselar', donanim, r.mouse, { not })),
     ...kart(rTablo('Çalışılan firmalar', [['Firma', 'ad'], ['Kafe', 'sayi']], r.firmalar)));
 }
 // Sütun grafiği: dokununca ayrıntı altta yazar, aynı sayılar tabloda da var
@@ -558,7 +566,10 @@ const agGoster = () => { $('#ag').textContent = navigator.onLine ? '' : 'İntern
 const korumali = is => async (...a) => { try { await is(...a); } catch (e) { console.error(e); await sor('İşlem tamamlanamadı: ' + e.message, [['Tamam', '']]); } };
 
 // ---- Başlat ----
-korumali(async () => {
+const karisik = $('#surum')?.textContent !== window.SURUM && !sessionStorage.getItem('yenilendi');
+if (karisik) { sessionStorage.setItem('yenilendi', '1'); location.reload(); }   // ekran ile kod farklı sürümden
+else korumali(async () => {
+  sessionStorage.removeItem('yenilendi');
   liste = { ...HAZIR_LISTE, ...await db.ayarOku('liste') };
   seritli = await db.ayarOku('serit') ?? true;
   $('#serit').checked = seritli;
@@ -694,15 +705,14 @@ korumali(async () => {
   const yarimGiris = !bagli && await dbx.girisAdresi();   // kod alınırken uygulama yeniden açıldıysa
   if (yarimGiris) kodAc(yarimGiris);
   durumGoster();
-  document.body.dataset.hazir = '1';
+  document.body.dataset.hazir = '1'; sessionStorage.removeItem('yukleme');
+  // Yeni sürüm gelince yenile. Yazılan bir şey varsa bekle, sonraki açılışta geçilir.
+  window.yeniSurum = () => {
+    if (!doluMu() && !hazirlanan && !surer && !$('#dlg').open) location.reload();
+    else bildir('Yeni sürüm hazır. Uygulamayı kapatıp açınca gelir, yazdıklarınız silinmez.');
+  };
   senkronla();
 })();
 if ('serviceWorker' in navigator) {
-  // Yeni sürüm gelince sayfayı yenile. Yazılan bir şey varsa bekle, sonraki açılışta geçilir.
-  const eskiVar = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (eskiVar && document.body.dataset.hazir && !doluMu() && !hazirlanan && !surer && !$('#dlg').open) location.reload();
-    else if (eskiVar) bildir('Yeni sürüm hazır. Uygulamayı kapatıp açınca gelir, yazdıklarınız silinmez.');
-  });
   navigator.serviceWorker.register('sw.js').catch(console.error);
 }

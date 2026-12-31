@@ -11,6 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="ikon-192.png">
 <link rel="apple-touch-icon" href="ikon-180.png">
+<script src="guncel.js"></script>
 <link rel="stylesheet" href="stil.css">
 </head>
 <body>
@@ -49,6 +50,8 @@
         <fieldset data-model="monitor"><legend>Monitör</legend></fieldset>
         <fieldset data-model="anakart"><legend>Anakart</legend></fieldset>
         <fieldset data-model="ekran"><legend>Ekran kartı</legend></fieldset>
+        <fieldset data-model="klavye"><legend>Klavye</legend></fieldset>
+        <fieldset data-model="mouse"><legend>Mouse</legend></fieldset>
       </div>
       <div class="kart"><h2>Firmalar ve notlar</h2>
         <label>Çalıştığı firmalar <small>(birden fazlaysa virgülle ayırın)</small><input name="firmalar" data-oneri="firmalar" data-coklu></label>
@@ -92,7 +95,7 @@
     <div class="dugmeler"><button id="rYazdir" class="ana">Yazdır / PDF</button><button id="rCsv">Listeyi Excel için indir (CSV)</button></div>
   </section>
   <section id="s-ayar" hidden>
-    <div class="kart"><h2>Uygulama sürümü</h2><p>Sürüm <span id="surum">15</span></p><div class="dugmeler"><button id="guncelle" type="button">Güncellemeyi denetle</button></div><p id="guncelBilgi" class="rNot" role="status"></p></div>
+    <div class="kart"><h2>Uygulama sürümü</h2><p>Sürüm <span id="surum">16</span></p><div class="dugmeler"><button id="guncelle" type="button">Güncellemeyi denetle</button></div><p id="guncelBilgi" class="rNot" role="status"></p></div>
     <div class="kart"><h2>Dropbox</h2>
     <p id="dbxDurum" role="status"></p>
     <p id="alan" hidden></p>
@@ -125,6 +128,8 @@
     <label>Monitör<textarea data-liste="monitor" rows="6"></textarea></label>
     <label>Anakart<textarea data-liste="anakart" rows="6"></textarea></label>
     <label>Ekran kartı<textarea data-liste="ekran" rows="6"></textarea></label>
+    <label>Klavye<textarea data-liste="klavye" rows="6"></textarea></label>
+    <label>Mouse<textarea data-liste="mouse" rows="6"></textarea></label>
     <label>Firmalar<textarea data-liste="firmalar" rows="4"></textarea></label>
     <button id="listeKaydet" class="ana">Listeyi kaydet</button>
     </div>

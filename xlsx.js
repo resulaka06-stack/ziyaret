@@ -2,6 +2,10 @@
 export const ALANLAR = ['siraNo','sehir','kafe','yetkili','tarih','telefon','adres','pc','monitor','anakart','ekran','notlar','firmalar','mail'];
 const BASLIKLAR = ['Sıra No','ŞEHİR','İnternet Cafe','Yetkili İsmi','Ziyaret Tarihi','Telefon Numarası','Adres','Kaç Adet Bilgisayar Var','Mönitör Tipi','Kullandığı Anakart','Kullandığı Ekran Kartı','Kısa Notlar','Hangi Firmalar ile çalışıyor','Mail Adresi'];
 
+// Sona eklenen sütunlar: yeri başlığından bulunur, ilk kullanımda ilk boş sütuna açılır. Mevcut sütunlar kaymaz.
+const EK = { foto: 'Fotoğraflar', klavye: 'Klavye', mouse: 'Mouse' };
+const YAZILAN = [...ALANLAR.slice(1), 'klavye', 'mouse'];
+
 const SUTUN = i => String.fromCharCode(65 + i);
 
 async function zipDosyalari(buf) {
@@ -53,7 +57,8 @@ async function kitapAc(buf) {
   const sayfaXml = await oku(yol);
 
   const satirlar = [];
-  let fotoSutun = -1, ilkBos = 14;
+  const ekSutun = {};
+  let ilkBos = 14;
   for (const satir of xml(sayfaXml).getElementsByTagName('row')) {
     const h = {};
     for (const c of satir.getElementsByTagName('c')) {
@@ -64,9 +69,12 @@ async function kitapAc(buf) {
     const k = { satir: +satir.getAttribute('r') };
     ALANLAR.forEach((ad, i) => { k[ad] = h[SUTUN(i)]?.deger ?? ''; });
     if (k.satir === 1) {
-      for (let i = 14; i < 26; i++) if (h[SUTUN(i)]) { ilkBos = i + 1; if (h[SUTUN(i)].deger.trim() === 'Fotoğraflar') { fotoSutun = i; break; } }
+      for (let i = 14; i < 26; i++) if (h[SUTUN(i)]) {
+        ilkBos = i + 1;
+        for (const a in EK) if (ekSutun[a] == null && h[SUTUN(i)].deger.trim() === EK[a]) ekSutun[a] = i;
+      }
     } else {
-      k.foto = h[SUTUN(fotoSutun)]?.deger ?? '';
+      for (const a in EK) k[a] = h[SUTUN(ekSutun[a] ?? -1)]?.deger ?? '';
       if (h.E?.sayi) { k.tarih = seriTarih(+k.tarih, d1904); k.tarihStil = h.E.stil; }
       else { k.tarihMetin = k.tarih; k.tarih = ''; }
     }
@@ -84,7 +92,7 @@ async function kitapAc(buf) {
     const ad = p.getAttribute('name') ?? '';
     if (ad.startsWith('kafe:')) kimlikler.set(ad.slice(5), p.textContent.trim());
   }
-  return { dosyalar, oku, yol, sayfaXml, d1904, satirlar: satirlar.filter(k => k.satir > 1), kimlikler, ozelXml, fotoSutun, ilkBos };
+  return { dosyalar, oku, yol, sayfaXml, d1904, satirlar: satirlar.filter(k => k.satir > 1), kimlikler, ozelXml, ekSutun, ilkBos };
 }
 
 export async function excelOku(buf) {
@@ -123,7 +131,8 @@ export async function excelYaz(buf, kayitlar, fotoAdresi) {
   const k0 = await kitapAc(buf);
   const { satirlar, kimlikler, d1904 } = k0;
   let sx = k0.sayfaXml, degisti = false;
-  let { fotoSutun } = k0;
+  const ekSutun = { ...k0.ekSutun };
+  let { ilkBos } = k0;
   const baglar = [];
   const yeniKimlik = [], sonuclar = [], dokunulan = new Set();
   const tarihStil = satirlar.find(s => s.tarihStil)?.tarihStil;
@@ -134,18 +143,18 @@ export async function excelYaz(buf, kayitlar, fotoAdresi) {
       const uyan = satirlar.filter(s => s.siraNo === String(no));
       if (uyan.length !== 1) { sonuclar.push({ id: k.id, durum: 'hata', mesaj: `Excel'de Sıra No ${no} ${uyan.length ? 'birden fazla' : 'bulunamadı'}.` }); continue; }
       [hedef] = uyan;
-      alanlar = yeniMi ? ALANLAR.slice(1) : k.degisen;
+      alanlar = yeniMi ? YAZILAN : k.degisen;
       const cakisan = yeniMi ? [] : alanlar.filter(a => {
         const simdi = a === 'tarih' ? hedef.tarih || hedef.tarihMetin : hedef[a];
         return k.asil && a in k.asil && simdi !== k.asil[a] && simdi !== (k[a] ?? '');
       });
       if (cakisan.length) { sonuclar.push({ id: k.id, durum: 'cakisma', alanlar: cakisan }); continue; }
     } else {
-      hedef = satirlar.find(s => ALANLAR.slice(1).every(a => !s[a].trim()) && !s.tarihMetin?.trim() && s.siraNo);
+      hedef = satirlar.find(s => YAZILAN.every(a => !s[a].trim()) && !s.tarihMetin?.trim() && s.siraNo);
       if (!hedef) {                          // hazır satırlar bittiyse son satırın biçimiyle yeni satır
         const son = satirlar.at(-1), sonXml = sx.match(satirDesen(son.satir))[0], n = son.satir + 1;
         hedef = { satir: n, siraNo: String(Math.max(...satirlar.map(s => +s.siraNo || 0)) + 1) };
-        [...ALANLAR.slice(1), 'foto'].forEach(a => { hedef[a] = ''; });
+        [...YAZILAN, 'foto'].forEach(a => { hedef[a] = ''; });
         let bos = sonXml.replace(hucreDesen, c => c.match(/^<c\b[^>]*?(?=\/?>)/)[0].replace(/\st="[^"]*"/, '') + '/>')
           .replaceAll(`r="${son.satir}"`, `r="${n}"`).replace(/r="([A-Z]+)\d+"/g, `r="$1${n}"`);
         bos = hucreYaz(bos, n, 0, 'siraNo', hedef.siraNo, d1904);
@@ -153,7 +162,7 @@ export async function excelYaz(buf, kayitlar, fotoAdresi) {
         satirlar.push(hedef);
       }
       no = hedef.siraNo;
-      alanlar = ALANLAR.slice(1).filter(a => k[a]);
+      alanlar = YAZILAN.filter(a => k[a]);
       yeniKimlik.push([k.id, no]); kimlikler.set(k.id, no); degisti = true;
     }
     const m = sx.match(satirDesen(hedef.satir));
@@ -162,19 +171,19 @@ export async function excelYaz(buf, kayitlar, fotoAdresi) {
       const d = k[a] ?? '';
       if (hedef[a] === d) continue;
       if (a === 'tarih' && !d) continue;
-      if (a === 'foto') {
-        if (fotoSutun < 0) {                 // ilk fotoğrafta sona "Fotoğraflar" sütunu açılır
-          fotoSutun = k0.ilkBos;
-          if (fotoSutun > 25) throw new Error('Excel’de "Fotoğraflar" sütunu için yer yok.');
+      if (EK[a]) {
+        if (ekSutun[a] == null) {
+          const i = ekSutun[a] = ilkBos++;
+          if (i > 25) throw new Error(`Excel’de "${EK[a]}" sütunu için yer yok.`);
           const b = sx.match(satirDesen(1));
           const stil = b[0].match(/<c\b(?=[^>]*\sr="N1")[^>]*\ss="(\d+)"/)?.[1];
-          const yb = hucreYaz(b[0], 1, fotoSutun, 'foto', 'Fotoğraflar', d1904, null, stil);
+          const yb = hucreYaz(b[0], 1, i, a, EK[a], d1904, null, stil);
           sx = sx.slice(0, b.index) + yb + sx.slice(b.index + b[0].length);
-          sx = sx.replace(/(<dimension ref="[A-Z]+\d+:)([A-Z]+)(\d+")/, (_, x, h, y) => x + (h.length > 1 || h > SUTUN(fotoSutun) ? h : SUTUN(fotoSutun)) + y);
+          sx = sx.replace(/(<dimension ref="[A-Z]+\d+:)([A-Z]+)(\d+")/, (_, x, h, y) => x + (h.length > 1 || h > SUTUN(i) ? h : SUTUN(i)) + y);
           m.index += yb.length - b[0].length;   // başlık satırı uzadı, hedef satır kaydı
         }
-        rx = hucreYaz(rx, hedef.satir, fotoSutun, 'foto', d, d1904, null, rx.match(/<c\b(?=[^>]*\sr="N\d+")[^>]*\ss="(\d+)"/)?.[1]);
-        baglar.push([SUTUN(fotoSutun) + hedef.satir, fotoAdresi(d)]);
+        rx = hucreYaz(rx, hedef.satir, ekSutun[a], a, d, d1904, null, rx.match(/<c\b(?=[^>]*\sr="N\d+")[^>]*\ss="(\d+)"/)?.[1]);
+        if (a === 'foto') baglar.push([SUTUN(ekSutun.foto) + hedef.satir, fotoAdresi(d)]);
       } else rx = hucreYaz(rx, hedef.satir, ALANLAR.indexOf(a), a, d, d1904, tarihStil);
       hedef[a] = d; degisti = true;
       if (a === 'tarih') hedef.tarihMetin = '';
@@ -259,7 +268,7 @@ async function zipYaz(dosyalar, yeni) {
 async function dogrula(eskiBuf, yeniBuf, beklenen, dokunulan) {
   const eski = new Map((await kitapAc(eskiBuf)).satirlar.map(s => [s.satir, s]));
   const son = (await kitapAc(yeniBuf)).satirlar, bek = new Map(beklenen.map(s => [s.satir, s]));
-  const ayni = (a, b) => [...ALANLAR, 'foto'].every(x => a[x] === kaciksiz(b[x])) && (a.tarihMetin || '') === (b.tarihMetin || '');
+  const ayni = (a, b) => ['siraNo', ...YAZILAN, 'foto'].every(x => a[x] === kaciksiz(b[x])) && (a.tarihMetin || '') === (b.tarihMetin || '');
   if (son.length !== beklenen.length || son.some(s => !ayni(s, (dokunulan.has(s.satir) ? bek : eski).get(s.satir))))
     throw new Error('Excel yazma kontrolü başarısız oldu, dosya gönderilmedi.');
 }
