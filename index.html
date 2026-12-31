@@ -19,6 +19,7 @@
   <p id="deneme" class="uyari" hidden>Deneme modu: gerçek kayıtlarınızdan ayrıdır.</p>
   <section id="s-form">
     <form id="form" novalidate autocomplete="off">
+      <button id="karsiAc" type="button" hidden></button>
       <p id="eskiTarih" class="uyari" hidden></p>
       <label>Şehir *<input name="sehir" data-oneri="sehir" enterkeyhint="next"></label>
       <label>Kafe adı *<input name="kafe" enterkeyhint="next"></label>
@@ -55,6 +56,18 @@
     <input id="ara" type="search" placeholder="Kafe, şehir, yetkili, telefon ara" aria-label="Kayıtlarda ara">
     <p id="sayac"></p>
     <ul id="liste"></ul>
+  </section>
+  <section id="s-rapor" hidden>
+    <div class="suzgec">
+      <label>Dönem<select id="rDonem"><option value="tum">Tüm zamanlar</option><option value="buay">Bu ay</option><option value="gecenay">Geçen ay</option><option value="buyil">Bu yıl</option><option value="ozel">Tarih seç</option></select></label>
+      <label>İl<select id="rIl"></select></label>
+      <label class="rOzel" hidden>Başlangıç<input id="rBas" type="date"></label>
+      <label class="rOzel" hidden>Bitiş<input id="rSon" type="date"></label>
+    </div>
+    <p id="rAciklama"></p>
+    <div id="rIcerik"></div>
+    <div id="rKarsi"></div>
+    <div class="dugmeler"><button id="rYazdir" class="ana">Yazdır / PDF</button><button id="rCsv">Listeyi Excel için indir (CSV)</button></div>
   </section>
   <section id="s-ayar" hidden>
     <h2>Dropbox</h2>
@@ -94,6 +107,7 @@
 <nav>
   <button data-sayfa="form" aria-current="page">Yeni ziyaret</button>
   <button data-sayfa="liste">Kayıtlar</button>
+  <button data-sayfa="rapor">Rapor</button>
   <button data-sayfa="ayar">Ayarlar</button>
 </nav>
 <div id="bildirim" role="status"></div>

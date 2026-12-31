@@ -3,6 +3,7 @@ import { excelOku } from './xlsx.js';
 import { gonder, DosyaDegisti } from './senkron.js';
 import * as dbx from './dropbox.js';
 import { kucult } from './foto.js';
+import { raporla, ilBul, csv, tekrarlar, karsilastir, kafeAnahtari } from './rapor.js';
 import { fotolariGonder } from './fotosenkron.js';
 import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE } from './oneri.js';
 
@@ -135,6 +136,9 @@ function formAc(k = null, yeniKimlik = kimlik()) {
   $('#vazgec').textContent = k ? 'Vazgeç' : 'Temizle';
   $('#eskiTarih').hidden = !k?.tarihMetin || !!k.tarih;
   if (k?.tarihMetin) $('#eskiTarih').textContent = `Excel'deki tarih metin olarak yazılmış: "${k.tarihMetin}". Seçmezseniz olduğu gibi kalır.`;
+  const ayni = k ? kayitlar.filter(x => kafeAnahtari(x) === kafeAnahtari(k)).length : 0;
+  $('#karsiAc').hidden = ayni < 2;
+  $('#karsiAc').textContent = `Bu kafenin ${ayni} ziyaretini karşılaştır`;
   $('#formHata').hidden = $('#ayniKafe').hidden = true;
   fotoGoster();
 }
@@ -280,6 +284,7 @@ function senkronla() {
     .finally(async () => {
       surer = null; durumGoster();
       if (!$('#s-liste').hidden) listele();
+      if (!$('#s-rapor').hidden) raporGoster();
       if (!$('#s-form').hidden) fotoGoster();
       if (tekrar) { tekrar = false; senkronla(); }
     });
@@ -351,11 +356,89 @@ async function duzenle(k) {
   await taslakSil(); formAc(k); sayfa('form');
 }
 
+// ---- Rapor ----
+let sonRapor = null;
+const acikTablo = new Set();
+function donem() {
+  const b = bugun(), y = +b.slice(0, 4), a = +b.slice(5, 7), gun = d => d.toISOString().slice(0, 10);
+  return { tum: ['', ''], buay: [b.slice(0, 7) + '-01', gun(new Date(Date.UTC(y, a, 0)))], gecenay: [gun(new Date(Date.UTC(y, a - 2, 1))), gun(new Date(Date.UTC(y, a - 1, 0)))],
+    buyil: [y + '-01-01', y + '-12-31'], ozel: [$('#rBas').value, $('#rSon').value] }[$('#rDonem').value];
+}
+function rTablo(baslik, sutunlar, satirlar, { not = '', ilk = 10, cubuk = true } = {}) {
+  if (!satirlar.length) return [];
+  const enCok = Math.max(...satirlar.map(s => s.sayi)), hepsi = acikTablo.has(baslik) || satirlar.length <= ilk + 2;
+  const sayi = v => typeof v === 'number' ? v.toLocaleString('tr-TR') : v ?? '–';
+  const t = el('table', { className: 'rTablo' }, el('thead', {}, el('tr', {}, ...sutunlar.map(([b]) => { const th = el('th', { textContent: b }); th.scope = 'col'; return th; }))),
+    el('tbody', {}, ...(hepsi ? satirlar : satirlar.slice(0, ilk)).map(s => el('tr', {}, ...sutunlar.map(([, a], i) => {
+      const td = el('td', {}, String(sayi(s[a])));
+      if (!i && cubuk) { const c = el('span', { className: 'cubuk' }); c.style.width = s.sayi / enCok * 100 + '%'; td.append(c); }
+      return td;
+    })))));
+  return [el('h2', { textContent: baslik }), ...(not ? [el('p', { className: 'rNot', textContent: not })] : []), t,
+    ...(hepsi ? [] : [el('button', { type: 'button', className: 'rDaha', textContent: `Tümünü göster (${satirlar.length})`, onclick: () => { acikTablo.add(baslik); raporGoster(); } })])];
+}
+function raporGoster() {
+  queueMicrotask(karsiGoster);
+  const secili = $('#rIl').value, iller = [...new Set(kayitlar.map(k => ilBul(k.sehir)))].sort((a, b) => a.localeCompare(b, 'tr'));
+  $('#rIl').replaceChildren(el('option', { value: '', textContent: 'Tüm iller' }), ...iller.map(i => el('option', { value: i, textContent: i })));
+  $('#rIl').value = iller.includes(secili) ? secili : '';
+  document.querySelectorAll('.rOzel').forEach(x => { x.hidden = $('#rDonem').value !== 'ozel'; });
+  const [bas, son] = donem(), r = sonRapor = raporla(kayitlar, { bas, son, il: $('#rIl').value });
+  const tr = t => t.split('-').reverse().join('.');
+  $('#rAciklama').textContent = `${$('#rIl').value || 'Tüm iller'}, ${bas || son ? `${bas ? tr(bas) : 'başlangıç'} – ${son ? tr(son) : 'bugün'}` : 'tüm zamanlar'}.` + (r.tarihsiz ? ` ${r.tarihsiz} kaydın tarihi okunamıyor, aylara eklenmedi.` : '');
+  $('#rCsv').disabled = $('#rYazdir').disabled = !r.ziyaret;
+  if (!r.ziyaret) return $('#rIcerik').replaceChildren(el('p', { textContent: 'Bu seçimde ziyaret yok. Dönemi veya ili değiştirin.' }));
+  const kutu = (ad, n) => el('div', {}, el('dt', { textContent: ad }), el('dd', { textContent: n.toLocaleString('tr-TR') }));
+  const donanim = [['Model', 'ad'], ['Kafe', 'sayi'], ['Adet', 'adet']], not = 'Kafe: kaç kafede var. Adet: yalnızca adedi net yazılmış kayıtların toplamı.';
+  $('#rIcerik').replaceChildren(
+    el('dl', { className: 'ozet' }, kutu('ziyaret', r.ziyaret), kutu('farklı kafe', r.kafe), kutu('il', r.il), kutu('bilgisayar', r.pc)),
+    el('p', { className: 'rNot', textContent: 'Bilgisayar ve donanım sayılarında her kafenin son ziyareti esas alınır.' }),
+    ...rTablo('Aylara göre ziyaret', [['Ay', 'ad'], ['Ziyaret', 'sayi']], r.aylar, { ilk: 24 }),
+    ...rTablo('İllere göre', [['İl', 'ad'], ['Ziyaret', 'sayi'], ['Kafe', 'kafe'], ['Bilgisayar', 'pc']], r.iller),
+    ...rTablo('Ekran kartları', donanim, r.ekran, { not }), ...rTablo('Anakartlar', donanim, r.anakart, { not }), ...rTablo('Monitörler', donanim, r.monitor, { not }),
+    ...rTablo('Çalışılan firmalar', [['Firma', 'ad'], ['Kafe', 'sayi']], r.firmalar),
+    ...rTablo('En uzun süredir gidilmeyen kafeler', [['Kafe', 'ad'], ['Son ziyaret', 'tarih']], r.eskiler.map(k => ({ ad: `${k.kafe.trim()} (${k.sehir.trim()})`, tarih: tr(k.tarih), sayi: 0 })), { cubuk: false, not: 'Dönem seçiminden etkilenmez.' }));
+}
+// ---- İlk ve sonraki ziyaretler ----
+let karsiKafe = '', karsiZiyaret = '';
+function karsiGoster() {
+  const liste = tekrarlar(kayitlar, $('#rIl').value), kutu = $('#rKarsi');
+  if (!kayitlar.length) return kutu.replaceChildren();
+  const bas = [el('h2', { textContent: 'İlk ve sonraki ziyaretler' })];
+  if (!liste.length) return kutu.replaceChildren(...bas, el('p', { textContent: 'Bu seçimde birden fazla ziyaret edilen kafe yok.' }));
+  const pc = k => parseInt(k.pc, 10) || 0, top = f => liste.reduce((t, x) => t + pc(f(x.ziyaretler)), 0), a = top(z => z[0]), b = top(z => z.at(-1));
+  const x = liste.find(q => q.anahtar === karsiKafe) ?? liste[0], z = x.ziyaretler;
+  karsiKafe = x.anahtar;
+  const sonraki = z.slice(1).find(k => k.id === karsiZiyaret) ?? z.at(-1);
+  const sec = (ad, id, deger, secenekler, degis) => { const s = el('select', { id, onchange: e => { degis(e.target.value); karsiGoster(); $('#' + id).focus(); } }, ...secenekler.map(([v, m]) => el('option', { value: v, textContent: m }))); s.value = deger; return el('label', {}, ad, s); };
+  const satirlar = karsilastir(z[0], sonraki), degisen = satirlar.filter(s => s.degisti);
+  kutu.replaceChildren(...bas,
+    el('p', { textContent: `${liste.length} kafeye birden fazla gidildi. Bu kafelerde bilgisayar sayısı ilk ziyarette ${a.toLocaleString('tr-TR')}, son ziyarette ${b.toLocaleString('tr-TR')}.` }),
+    el('p', { className: 'rNot', textContent: 'Dönem seçiminden etkilenmez. Kafeler şehir ve ada göre eşleşir; farklı yazılmış adlar ayrı kafe sayılır.' }),
+    sec('Kafe', 'kKafe', x.anahtar, liste.map(q => [q.anahtar, `${q.ad}, ${q.ziyaretler.length} ziyaret`]), v => { karsiKafe = v; karsiZiyaret = ''; }),
+    ...(z.length > 2 ? [sec('İlk ziyaretle karşılaştırılacak ziyaret', 'kZiyaret', sonraki.id, z.slice(1).map((k, i) => [k.id, `${i + 2}. ziyaret, ${trTarih(k)}`]), v => { karsiZiyaret = v; })] : []),
+    el('p', { textContent: degisen.length ? `${degisen.length} bilgi değişmiş: ${degisen.map(s => s.ad.toLocaleLowerCase('tr')).join(', ')}.` : 'İki ziyaret arasında değişen bilgi yok.' }),
+    el('table', { className: 'kTablo' },
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: `İlk ziyaret, ${trTarih(z[0])}` }), el('th', { scope: 'col', textContent: `${z.indexOf(sonraki) + 1}. ziyaret, ${trTarih(sonraki)}` }))),
+      ...satirlar.filter(s => s.ilk || s.sonra).map(s => el('tbody', {},
+        el('tr', {}, el('th', { className: 'kAd', colSpan: 2, scope: 'rowgroup' }, s.ad, ...(s.degisti ? [el('span', { className: 'kFark', textContent: s.fark })] : []))),
+        el('tr', {}, el('td', { textContent: s.ilk || '–' }), el('td', { textContent: s.sonra || '–' }))))));
+}
+async function csvIndir() {
+  const ad = `Kafe ziyaretleri ${bugun()}.csv`, d = new File([csv(sonRapor.secilen)], ad, { type: 'text/csv' });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [d] })) {   // telefonda paylaş menüsü
+    try { return await navigator.share({ files: [d] }); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = el('a', { href: URL.createObjectURL(d), download: ad });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+}
+
 function sayfa(ad) {
-  for (const s of ['form', 'liste', 'ayar']) $('#s-' + s).hidden = s !== ad;
+  for (const s of ['form', 'liste', 'rapor', 'ayar']) $('#s-' + s).hidden = s !== ad;
   document.querySelectorAll('nav button').forEach(b => b.dataset.sayfa === ad ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  $('#baslik').textContent = ad === 'form' ? (acik ? 'Kaydı düzenle' : 'Yeni ziyaret') : ad === 'liste' ? 'Kayıtlar' : 'Ayarlar';
+  $('#baslik').textContent = ad === 'form' ? (acik ? 'Kaydı düzenle' : 'Yeni ziyaret') : { liste: 'Kayıtlar', rapor: 'Rapor', ayar: 'Ayarlar' }[ad];
   if (ad === 'liste') listele();
+  if (ad === 'rapor') raporGoster();
   scrollTo(0, 0);
 }
 async function yenile() {
@@ -410,7 +493,14 @@ korumali(async () => {
     await db.kayitSil(acik.id); await db.fotoSahibi(acik.id, null); await taslakSil(); await yenile(); formAc(); sayfa('liste'); bildir('Kayıt silindi.');
   });
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => sayfa(b.dataset.sayfa); });
+  $('#karsiAc').onclick = () => {
+    karsiKafe = kafeAnahtari(acik); karsiZiyaret = acik.id; $('#rIl').value = '';
+    sayfa('rapor'); setTimeout(() => $('#rKarsi').scrollIntoView(), 0);
+  };
   $('#ara').oninput = listele;
+  for (const i of ['#rDonem', '#rIl', '#rBas', '#rSon']) $(i).onchange = raporGoster;
+  $('#rYazdir').onclick = () => print();
+  $('#rCsv').onclick = korumali(csvIndir);
   $('#excel').onchange = async e => {
     const [d] = e.target.files;
     if (!d) return;

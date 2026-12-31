@@ -49,3 +49,16 @@ label.dugme:focus-within{outline:3px solid var(--ana);outline-offset:1px}
 #fotolar figcaption{font-size:.8rem;color:var(--soluk)}#fotolar button{position:absolute;top:4px;right:4px;min-height:36px;width:36px;padding:0}
 #fotoBilgi{margin:6px 0 0;color:var(--soluk);font-size:.9rem}#fotoBilgi a{color:var(--ana)}
 .secenek{display:flex;align-items:center;gap:10px;font-weight:400}.secenek input{width:22px;min-height:22px;margin:0;flex:none}
+select{font:inherit;font-weight:400;color:inherit;display:block;width:100%;min-height:46px;margin-top:4px;padding:10px 12px;background:var(--kart);border:1px solid var(--cizgi);border-radius:8px}
+.suzgec{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.suzgec label{margin:6px 0;min-width:0}
+#rAciklama{color:var(--soluk);margin:8px 0}
+.ozet{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:16px 12px;margin:16px 0 8px;padding:0}.ozet div{display:flex;flex-direction:column-reverse}.ozet dt{color:var(--soluk);font-size:.9rem}.ozet dd{margin:0;font-size:1.9rem;font-weight:700;line-height:1.15}
+.rTablo{width:100%;border-collapse:collapse;margin-top:6px}.rTablo th,.rTablo td{text-align:right;padding:7px 0 7px 10px;font-variant-numeric:tabular-nums;vertical-align:top}.rTablo th{font-size:.85rem;font-weight:400;color:var(--soluk);border-bottom:1px solid var(--cizgi)}
+.rTablo th:first-child,.rTablo td:first-child{text-align:left;padding-left:0;width:60%;overflow-wrap:anywhere}
+.cubuk{display:block;height:8px;margin-top:4px;min-width:2px;background:var(--ana);border-radius:0 4px 4px 0}
+#s-rapor h2{margin-top:30px}.rNot{color:var(--soluk);font-size:.9rem;margin:2px 0}
+nav button{padding:8px 4px}
+@media print{:root{--zemin:#fff;--kart:#fff;--yazi:#000;--soluk:#444;--cizgi:#bbb;--ana:#1f4d3f;color-scheme:light}body{padding:0}nav,#ag,#bildirim,.suzgec,.dugmeler,.rDaha{display:none!important}main{max-width:none}.cubuk{print-color-adjust:exact;-webkit-print-color-adjust:exact}.rTablo tr{break-inside:avoid}#s-rapor h2{break-after:avoid}}
+.kTablo{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:10px}.kTablo th,.kTablo td{text-align:left;vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--cizgi);overflow-wrap:anywhere;font-weight:400}
+.kTablo thead th{color:var(--soluk);font-size:.9rem}.kTablo .kAd{font-weight:600;border-bottom:0;padding-bottom:0}.kTablo .kFark{font-weight:400;background:var(--uyari);color:var(--uyariYazi);padding:1px 8px;border-radius:6px;margin-left:6px;font-size:.9rem;display:inline-block}
+#karsiAc{width:100%;margin:6px 0}
