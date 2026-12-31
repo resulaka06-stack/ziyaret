@@ -27,6 +27,13 @@
           <label>Şehir *<input name="sehir" data-oneri="sehir" enterkeyhint="next"></label>
           <label>Kafe adı *<input name="kafe" enterkeyhint="next"></label>
           <p id="ayniKafe" class="uyari genis" role="status" hidden></p>
+          <div class="genis">
+            <label>Adres<textarea name="adres" rows="2"></textarea></label>
+            <button id="konum" type="button">📍 Bulunduğum yerin adresini yaz</button>
+            <a id="haritaAc" class="dugme" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Google Haritalar’da aç</a>
+            <p id="konumBilgi" class="rNot" role="status"></p>
+            <small>Adres verisi: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></small>
+          </div>
           <label>Ziyaret tarihi *<input name="tarih" type="date"></label>
           <label>Bilgisayar sayısı<input name="pc" type="text" inputmode="numeric"></label>
         </div>
@@ -36,13 +43,6 @@
           <label>Yetkili ismi<input name="yetkili"></label>
           <label>Telefon numarası<input name="telefon" type="tel"></label>
           <label>Mail adresi<input name="mail" type="email" autocapitalize="off"></label>
-          <div>
-            <label>Adres<textarea name="adres" rows="3"></textarea></label>
-            <button id="konum" type="button">Bulunduğum yerin adresini yaz</button>
-            <a id="haritaAc" class="dugme" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Google Haritalar’da aç</a>
-            <p id="konumBilgi" class="rNot" role="status"></p>
-            <small>Adres verisi: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></small>
-          </div>
         </div>
       </div>
       <div class="kart"><h2>Donanım</h2>
@@ -92,6 +92,7 @@
     <div class="dugmeler"><button id="rYazdir" class="ana">Yazdır / PDF</button><button id="rCsv">Listeyi Excel için indir (CSV)</button></div>
   </section>
   <section id="s-ayar" hidden>
+    <div class="kart"><h2>Uygulama sürümü</h2><p>Sürüm <span id="surum">15</span></p><div class="dugmeler"><button id="guncelle" type="button">Güncellemeyi denetle</button></div><p id="guncelBilgi" class="rNot" role="status"></p></div>
     <div class="kart"><h2>Dropbox</h2>
     <p id="dbxDurum" role="status"></p>
     <p id="alan" hidden></p>

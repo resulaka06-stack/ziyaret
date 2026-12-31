@@ -602,6 +602,20 @@ korumali(async () => {
   });
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => sayfa(b.dataset.sayfa); });
   $('#konum').onclick = korumali(konumdanAdres);
+  $('#guncelle').onclick = async () => {
+    const yaz = m => { $('#guncelBilgi').textContent = m; };
+    try {
+      fotoBekle(); yaz('Denetleniyor…');
+      const r = await navigator.serviceWorker?.getRegistration();
+      if (!r) return yaz('Bu tarayıcıda otomatik güncelleme yok. Sayfayı yenileyin.');
+      await r.update();
+      const y = r.installing ?? r.waiting;
+      if (!y) return yaz('En güncel sürümü kullanıyorsunuz.');
+      yaz('Yeni sürüm yükleniyor…');
+      await new Promise((tamam, hata) => { const bak = () => { if (y.state === 'activated') tamam(); if (y.state === 'redundant') hata(new Error('yükleme yarım kaldı')); }; y.addEventListener('statechange', bak); bak(); setTimeout(() => hata(new Error('zaman aşımı')), 30000); });
+      location.reload();   // yazılanlar taslakta durur
+    } catch (e) { console.warn(e); yaz('Güncellenemedi. İnterneti kontrol edip tekrar deneyin. (' + e.message + ')'); }
+  };
   $('#haritaAc').onclick = e => {   // yalnızca adres alanındaki yazı gider
     const a = form.elements.adres.value.trim().replace(/\s+/g, ' ');
     if (!a) { e.preventDefault(); $('#konumBilgi').textContent = 'Önce adresi yazın.'; return; }
@@ -688,6 +702,7 @@ if ('serviceWorker' in navigator) {
   const eskiVar = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (eskiVar && document.body.dataset.hazir && !doluMu() && !hazirlanan && !surer && !$('#dlg').open) location.reload();
+    else if (eskiVar) bildir('Yeni sürüm hazır. Uygulamayı kapatıp açınca gelir, yazdıklarınız silinmez.');
   });
   navigator.serviceWorker.register('sw.js').catch(console.error);
 }
