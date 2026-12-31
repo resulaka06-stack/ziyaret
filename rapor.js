@@ -1,5 +1,5 @@
 // Rapor hesapları. Kayıtları değiştirmez, internetsiz çalışır.
-import { anahtar, ILLER, modelleriAyir, firmalariAyir, guzelEkran } from './oneri.js';
+import { anahtar, ILLER, modelleriAyir, firmalariAyir, guzelEkran, markalariBul, markaAyir, birlestir } from './oneri.js';
 
 const IL_ANAHTAR = new Map(ILLER.map(i => [anahtar(i), i]));
 function birHarfFarkli(a, b) {                       // "Kastomonu" -> "Kastamonu"
@@ -46,6 +46,34 @@ export function takip(kayitlar, bugun) {
     ay: say(g(y, a, 1), g(y, a + 1, 1)), gecenAy: say(g(y, a - 1, 1), g(y, a, 1)), yil: say(g(y, 0, 1), g(y + 1, 0, 1)), gecenYil: say(g(y - 1, 0, 1), g(y, 0, 1)) };
 }
 
+export const GRUPLAR = { ekran: 'Ekran kartı', anakart: 'Anakart', monitor: 'Monitör', klavye: 'Klavye', mouse: 'Mouse', diger: 'Diğer' };
+// Kaç kafede hangi marka var; adet yalnızca "Marka Model 20 adet" gibi net yazılmışsa toplanır
+function markaRaporu(kafeler) {
+  const markalar = {}, markasiz = {}, tum = new Map();
+  for (const tur in GRUPLAR) {
+    const m = new Map(); markasiz[tur] = 0;
+    for (const k of kafeler) {
+      const l = markalariBul(k, tur), adet = markaAdetleri(k, tur);
+      if (!l.length && String(k[tur] ?? '').trim()) markasiz[tur]++;
+      for (const ad of l) {
+        const a = anahtar(ad), o = m.get(a) ?? { ad, sayi: 0, adet: null }, t = tum.get(a) ?? { ad, kafe: new Set(), grup: new Set() };
+        o.sayi++; if (adet?.has(a)) o.adet = (o.adet ?? 0) + adet.get(a);
+        m.set(a, o); t.kafe.add(kafeAnahtari(k)); t.grup.add(GRUPLAR[tur]); tum.set(a, t);
+      }
+    }
+    markalar[tur] = [...m.values()].sort((a, b) => b.sayi - a.sayi || a.ad.localeCompare(b.ad, 'tr'));
+  }
+  return { markalar, markasiz, tumMarkalar: [...tum.values()].map(t => ({ ad: t.ad, sayi: t.kafe.size, gruplar: [...t.grup].join(', ') })).sort((a, b) => b.sayi - a.sayi || a.ad.localeCompare(b.ad, 'tr')) };
+}
+function markaAdetleri(k, tur) {
+  const m = new Map(), s = k.satirlar?.[tur], ekle = (marka, n) => { const a = anahtar(marka); if (a && n) m.set(a, (m.get(a) ?? 0) + n); };
+  if (s && birlestir(s) === k[tur]) { for (const x of s) ekle(x.marka ?? markaAyir(x.model, tur).marka, parseInt(x.adet, 10)); return m; }
+  const p = String(k[tur] ?? '').split(/,\s+/).filter(Boolean).map(x => x.match(/^(.+?) (\d+) adet$/));
+  if (tur === 'diger' || !p.length || !p.every(e => e && modelleriAyir(e[1], tur).length <= 1 && !/\d+\s*adet/i.test(e[1]))) return null;
+  for (const e of p) ekle(markaAyir(e[1], tur).marka, +e[2]);
+  return m;
+}
+
 export function raporla(kayitlar, { bas = '', son = '', il = '' } = {}) {
   const ildeki = kayitlar.filter(k => !il || ilBul(k.sehir) === il);
   const secilen = ildeki.filter(k => (!bas && !son) || (k.tarih && (!bas || k.tarih >= bas) && (!son || k.tarih <= son)));
@@ -68,7 +96,7 @@ export function raporla(kayitlar, { bas = '', son = '', il = '' } = {}) {
     return sirala([...m.values()]);
   };
   return {
-    secilen, ziyaret: secilen.length, kafe: kafeler.length, il: iller.size, pc: pc(kafeler), tarihsiz: secilen.filter(k => !k.tarih).length,
+    ...markaRaporu(kafeler), secilen, ziyaret: secilen.length, kafe: kafeler.length, il: iller.size, pc: pc(kafeler), tarihsiz: secilen.filter(k => !k.tarih).length,
     iller: sirala([...iller].map(([ad, l]) => { const s = sonuncu(l); return { ad, sayi: l.length, kafe: s.length, pc: pc(s) }; })),
 aylar: ayListesi(aylar), kafeler: sirala([...kafeSay.values()]),
     ekran: donanim('ekran'), anakart: donanim('anakart'), monitor: donanim('monitor'), klavye: donanim('klavye'), mouse: donanim('mouse'), diger: donanim('diger'), firmalar: sirala([...firma.values()]),
@@ -91,8 +119,8 @@ function ayListesi(m) {
 
 export function csv(kayitlar) {
   const h = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  const s = [['Sıra No', 'Şehir', 'Kafe', 'Yetkili', 'Ziyaret Tarihi', 'Telefon', 'Adres', 'Bilgisayar', 'Monitör', 'Anakart', 'Ekran Kartı', 'Notlar', 'Firmalar', 'Mail', 'Klavye', 'Mouse', 'Diğer Ürünler']];
-  for (const k of kayitlar) s.push([k.siraNo, k.sehir, k.kafe, k.yetkili, k.tarih ? k.tarih.split('-').reverse().join('.') : k.tarihMetin, k.telefon, k.adres, k.pc, k.monitor, k.anakart, k.ekran, k.notlar, k.firmalar, k.mail, k.klavye, k.mouse, k.diger]);
+  const s = [['Sıra No', 'Şehir', 'Kafe', 'Yetkili', 'Ziyaret Tarihi', 'Telefon', 'Adres', 'Bilgisayar', 'Monitör', 'Anakart', 'Ekran Kartı', 'Notlar', 'Firmalar', 'Mail', 'Klavye', 'Mouse', 'Diğer Ürünler', 'Monitör Markası', 'Anakart Markası', 'Ekran Kartı Markası', 'Klavye Markası', 'Mouse Markası', 'Diğer Ürün Markası']];
+  for (const k of kayitlar) s.push([k.siraNo, k.sehir, k.kafe, k.yetkili, k.tarih ? k.tarih.split('-').reverse().join('.') : k.tarihMetin, k.telefon, k.adres, k.pc, k.monitor, k.anakart, k.ekran, k.notlar, k.firmalar, k.mail, k.klavye, k.mouse, k.diger, ...['monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger'].map(t => markalariBul(k, t).join(', '))]);
   return '\ufeff' + s.map(r => r.map(h).join(';')).join('\r\n');
 }
 

@@ -40,7 +40,7 @@ export const ayarOku = ad => islem('ayarlar', 'readonly', d => d.get(ad));
 export const ayarYaz = (ad, v) => islem('ayarlar', 'readwrite', d => d.put(v, ad));
 
 const bekliyorMu = k => k.durum === 'bekliyor' || k.durum === 'hata';
-export const ALAN = ['sehir', 'kafe', 'yetkili', 'tarih', 'telefon', 'adres', 'pc', 'monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger', 'notlar', 'firmalar', 'mail'];
+export const ALAN = ['sehir', 'kafe', 'yetkili', 'tarih', 'telefon', 'adres', 'pc', 'monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger', 'monitorMarka', 'anakartMarka', 'ekranMarka', 'klavyeMarka', 'mouseMarka', 'digerMarka', 'notlar', 'firmalar', 'mail'];
 
 /* Gönderme sonuçlarını işler ve cihazı Excel'in güncel hâline getirir (tek işlem).
    Cihazda bekleyen değişikliklere dokunmaz. gonderilen: gönderilen kayıtların o anki hâli. */

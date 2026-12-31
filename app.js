@@ -6,7 +6,7 @@ import { kucult } from './foto.js';
 import { raporla, ilBul, csv, tekrarlar, karsilastir, kafeAnahtari, takip, ziyaretNumaralari } from './rapor.js';
 import { konumAl, adresBul, koordinatOku, koordinatYaz } from './konum.js';
 import { fotolariGonder } from './fotosenkron.js';
-import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, modelOnerileri } from './oneri.js';
+import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, modelOnerileri, markalariBul } from './oneri.js';
 
 const $ = s => document.querySelector(s);
 const form = $('#form');
@@ -201,7 +201,10 @@ function kayitOlustur(v) {
     asilSakla(a);
     k[a] = [m.eski.trim(), birlestir(m.satirlar)].filter(Boolean).join(', ');
     if (m.eski.trim()) delete k.satirlar[a]; else k.satirlar[a] = m.satirlar;
-    degisen.add(a);
+    const mk = a + 'Marka';
+    asilSakla(mk);
+    k[mk] = [...new Set([...m.satirlar.map(s => s.marka).filter(Boolean), ...(m.eski.trim() ? markalariBul({ [a]: m.eski }, a) : [])])].join(', ');
+    degisen.add(a); degisen.add(mk);
   }
   return { ...k, degisen: [...degisen], durum: 'bekliyor', cakisma: null, guncelleme: Date.now() };
 }
@@ -453,9 +456,15 @@ function raporGoster() {
     ...kart(rTablo('İllere göre', [['İl', 'ad'], ['Ziyaret', 'sayi'], ['Kafe', 'kafe'], ['Bilgisayar', 'pc']], r.iller)),
     ...kart(rTablo('Aylara göre ziyaret', aySutun, r.aylar, { ilk: 24 })),
     ...kart(rTablo('En uzun süredir gidilmeyen kafeler', [['Kafe', 'ad'], ['Son ziyaret', 'tarih']], r.eskiler.map(k => ({ ad: `${k.kafe.trim()} (${k.sehir.trim()})`, tarih: tr(k.tarih), sayi: 0 })), { cubuk: false, not: 'Dönem seçiminden etkilenmez.' })));
+  const markaTablo = (ad, tur) => kart(rTablo(ad + ' markaları', [['Marka', 'ad'], ['Kafe', 'sayi'], ['Adet', 'adet']], r.markalar[tur], { not: r.markasiz[tur] ? `${r.markasiz[tur]} kafede bu ürünün markası yazılmamış.` : '' }));
   $('#rDonanim').replaceChildren(
-    ...kart(rTablo('Ekran kartları', donanim, r.ekran, { not })), ...kart(rTablo('Anakartlar', donanim, r.anakart, { not })), ...kart(rTablo('Monitörler', donanim, r.monitor, { not })),
-    ...kart(rTablo('Klavyeler', donanim, r.klavye, { not })), ...kart(rTablo('Mouselar', donanim, r.mouse, { not })), ...kart(rTablo('Diğer ürünler', [['Ürün', 'ad'], ['Kafe', 'sayi'], ['Adet', 'adet']], r.diger, { not })),
+    ...kart(rTablo('Markalara göre', [['Marka', 'ad'], ['Kafe', 'sayi'], ['Hangi ürünler', 'gruplar']], r.tumMarkalar, { not: 'Kafe: markanın herhangi bir ürününün bulunduğu kafe sayısı.' }), true),
+    ...markaTablo('Ekran kartı', 'ekran'), ...kart(rTablo('Ekran kartları', donanim, r.ekran, { not })),
+    ...markaTablo('Anakart', 'anakart'), ...kart(rTablo('Anakartlar', donanim, r.anakart, { not })),
+    ...markaTablo('Monitör', 'monitor'), ...kart(rTablo('Monitörler', donanim, r.monitor, { not })),
+    ...markaTablo('Klavye', 'klavye'), ...kart(rTablo('Klavyeler', donanim, r.klavye, { not })),
+    ...markaTablo('Mouse', 'mouse'), ...kart(rTablo('Mouselar', donanim, r.mouse, { not })),
+    ...markaTablo('Diğer ürün', 'diger'), ...kart(rTablo('Diğer ürünler', [['Ürün', 'ad'], ['Kafe', 'sayi'], ['Adet', 'adet']], r.diger, { not })),
     ...kart(rTablo('Çalışılan firmalar', [['Firma', 'ad'], ['Kafe', 'sayi']], r.firmalar)));
 }
 // Sütun grafiği: dokununca ayrıntı altta yazar, aynı sayılar tabloda da var

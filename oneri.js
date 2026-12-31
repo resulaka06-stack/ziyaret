@@ -61,6 +61,7 @@ export function onerileriKur(kayitlar, liste) {
     return [...m].map(([a, o]) => ({ a, ...o }));
   };
   for (const t in yazilanMarka) for (const k of kayitlar) for (const s of k.satirlar?.[t] ?? []) if (s.marka) yazilanMarka[t].add(bosluk(s.marka));
+  for (const t in yazilanMarka) for (const k of kayitlar) for (const x of String(k[t + 'Marka'] ?? '').split(',')) if (x.trim()) yazilanMarka[t].add(bosluk(x));
   const markalar = Object.fromEntries(Object.keys(MARKALAR).map(t => ['marka_' + t, topla(MARKALAR[t], kayitlar.flatMap(k => modeller(k, t).map(m => markaAyir(m, t).marka)))]));
   return { ...markalar, ...modelOneri() };
   function modeller(k, ad) {
@@ -106,6 +107,22 @@ export function markaAyir(metin, tur) {
   const b = [...MARKALAR[tur], ...yazilanMarka[tur]].sort((x, y) => y.length - x.length)
     .find(x => { const k = x.replace(/[ıİ]/g, 'i').toLowerCase(); return a === k || a.startsWith(k + ' '); });
   return b ? { marka: m.slice(0, b.length), model: m.slice(b.length).trim() } : { marka: '', model: m };
+}
+// Bir kaydın o gruptaki markaları (Excel'deki marka sütunu ve rapor)
+const listeMarka = Object.fromEntries(Object.entries(MARKALAR).map(([t, l]) => [t, new Map(l.map(x => [anahtar(x), x]))]));
+export function markalariBul(k, tur) {
+  const m = new Map(), ekle = x => { const a = anahtar(x); if (a && !m.has(a)) m.set(a, listeMarka[tur].get(a) ?? bosluk(x)); };
+  const s = k.satirlar?.[tur];
+  if (s && birlestir(s) === k[tur]) { s.forEach(x => ekle(x.marka ?? markaAyir(x.model, tur).marka)); return [...m.values()]; }
+  String(k[tur + 'Marka'] ?? '').split(',').forEach(ekle);
+  if (tur !== 'diger') for (const p of modelleriAyir(k[tur], tur)) ekle(markaAyir(p, tur).marka);
+  // Eski serbest metinde marka modelden sonra da yazılmış olabilir: "RTX 4060 Asus"
+  const duz = String(k[tur] ?? '').replace(/[ıİ]/g, 'i').toLowerCase();
+  for (const x of [...MARKALAR[tur], ...yazilanMarka[tur]]) {
+    const y = x.replace(/[ıİ]/g, 'i').toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp('(^|[^a-zçğöşü0-9])' + y + '(?![a-zçğöşü])').test(duz)) ekle(x);
+  }
+  return [...m.values()];
 }
 // Marka seçiliyse yalnızca o markanın (ve markasız yazılmış) modelleri, markası tekrarlanmadan
 export function modelOnerileri(liste, marka, tur) {
