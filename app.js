@@ -6,7 +6,7 @@ import { kucult } from './foto.js';
 import { raporla, ilBul, csv, tekrarlar, karsilastir, kafeAnahtari, takip, ziyaretNumaralari } from './rapor.js';
 import { konumAl, adresBul, koordinatOku, koordinatYaz } from './konum.js';
 import { fotolariGonder } from './fotosenkron.js';
-import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, modelOnerileri, markalariBul } from './oneri.js';
+import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, modelOnerileri, markalariBul, adetFarki } from './oneri.js';
 
 const $ = s => document.querySelector(s);
 const form = $('#form');
@@ -99,7 +99,7 @@ function satirEkle(ad, s = {}) {
   const sil = el('button', { type: 'button', textContent: '✕' });
   sil.setAttribute('aria-label', 'Satırı sil');
   const satir = el('div', { className: 'satir' }, ...(urun ? [urun] : []), marka, model, adet, sil);
-  sil.onclick = () => { satir.remove(); taslakYaz(); };
+  sil.onclick = () => { satir.remove(); taslakYaz(); uyumGoster(); };
   kutu(ad).querySelector('.ekle').before(satir);
   if (urun) oneriBagla(urun, 'urun', false, { ekle: true });
   oneriBagla(marka, 'marka_' + ad, false, { ekle: true });
@@ -137,6 +137,7 @@ const formOku = () => ({
 function formDoldur(v) {
   DUZ.forEach(a => { form.elements[a].value = v[a] ?? ''; });
   MODEL.forEach(a => modelDoldur(a, v.model?.[a]?.eski ?? '', v.model?.[a]?.satirlar ?? []));
+  uyumGoster();
 }
 function kayittanForm(k) {
   const model = {};
@@ -234,6 +235,18 @@ async function boslariTamamla(k, v) {
   formDoldur(e); taslakYaz(); sayfa('form');
   await sor('Boş alanlar dolduruldu. Kontrol edip Kaydet’e basın.' + (dolu.length ? `\nZaten dolu olduğu için değiştirilmedi: ${dolu.join(', ')}.` : ''), [['Tamam', '']]);
 }
+// Bilgisayar sayısı ile donanım adedi uyuşmazsa uyarır; kaydetmeyi engellemez. "Diğer ürünler" her makinede olmayabilir, bakılmaz.
+const uyumsuzlar = v => MODEL.filter(a => a !== 'diger').map(a => ({ a, f: adetFarki(v.pc, v.model[a]) })).filter(x => x.f)
+  .map(({ a, f }) => ({ a, metin: `${kutu(a).querySelector('legend').textContent}: ${f.toplam} adet girilmiş, bilgisayar sayısı ${f.pc}. ${Math.abs(f.fark)} ${f.fark > 0 ? 'fazla' : 'eksik'}.` }));
+function uyumGoster() {
+  const u = new Map(uyumsuzlar(formOku()).map(x => [x.a, x.metin]));
+  for (const a of MODEL) {
+    let p = kutu(a).querySelector('.uyumsuz');
+    if (!u.has(a)) { p?.remove(); continue; }
+    if (!p) { p = el('p', { className: 'uyari uyumsuz' }); p.setAttribute('role', 'status'); kutu(a).append(p); }
+    if (p.textContent !== u.get(a)) p.textContent = u.get(a);
+  }
+}
 async function kaydet() {
   fotoBekle();
   let v = formOku();
@@ -241,6 +254,11 @@ async function kaydet() {
   $('#formHata').hidden = !h;
   if (h) { $('#formHata').textContent = h[1]; if (h[0]) form.elements[h[0]].focus(); return; }
   if (acik && JSON.stringify(v) === JSON.stringify(ilk)) { await taslakSil(); formAc(); sayfa('liste'); senkronla(); return bildir('Değişiklik yok.'); }
+  const uyumsuz = uyumsuzlar(v).filter(x => !acik || v.pc !== ilk.pc || JSON.stringify(v.model[x.a]) !== JSON.stringify(ilk.model[x.a]));   // dokunulmayan eski farkı yeniden sorma
+  if (uyumsuz.length && await sor('Donanım adetleri bilgisayar sayısıyla uyuşmuyor:\n\n' + uyumsuz.map(x => x.metin).join('\n'),
+    [['Düzelteyim', '', 'ana'], ['Doğru, böyle kaydet', 'kaydet']]) !== 'kaydet') {
+    uyumGoster(); kutu(uyumsuz[0].a).scrollIntoView({ block: 'center' }); return;
+  }
   if (acik && eskiyiEzer(v)) {
     const c = await sor(`Bu kayıt ${trTarih(acik)} tarihli ziyarete ait. Değiştirdikleriniz nasıl kaydedilsin?`,
       [['Yeni ziyaret olarak ekle (eskisi aynen kalır)', 'yeni', 'ana'], ['Eski kayıttaki yazım hatasını düzelt', 'duzelt'], ['Vazgeç', '']]);
@@ -618,6 +636,7 @@ else korumali(async () => {
   });
   form.addEventListener('input', () => { taslakYaz(); });
   form.addEventListener('focusout', ayniKafeGoster);
+  form.addEventListener('focusout', () => setTimeout(uyumGoster, 250));   // dokunulan düğme yerinden kaymasın
   $('#vazgec').onclick = korumali(async () => {
     fotoBekle();
     if (doluMu() && await sor('Yazdıklarınız silinsin mi?', [['Forma dön', ''], ['Sil', 'sil', 'tehlike']]) !== 'sil') return;

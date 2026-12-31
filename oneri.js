@@ -124,6 +124,16 @@ export function markalariBul(k, tur) {
   }
   return [...m.values()];
 }
+// Donanım adetleri bilgisayar sayısını tutuyor mu? Adedi yazılmamış satır varsa yalnızca fazlalık kesin söylenebilir.
+export function adetFarki(pc, { eski = '', satirlar = [] } = {}) {
+  const n = parseInt(pc, 10);
+  if (!n) return null;
+  const e = eski.split(/,\s+/).map(x => x.trim()).filter(Boolean).map(x => x.match(/^(.+?) (\d+) adet$/));
+  if (e.some(x => !x || /\d+\s*adet/i.test(x[1]))) return null;   // eski serbest metin: adet güvenle okunamaz
+  const adet = [...e.map(x => x[2]), ...satirlar.map(s => s.adet)], toplam = adet.reduce((t, a) => t + (parseInt(a, 10) || 0), 0);
+  if (!toplam || toplam === n || (toplam < n && adet.some(a => !a))) return null;
+  return { toplam, pc: n, fark: toplam - n };
+}
 // Marka seçiliyse yalnızca o markanın (ve markasız yazılmış) modelleri, markası tekrarlanmadan
 export function modelOnerileri(liste, marka, tur) {
   if (!anahtar(marka)) return liste;
