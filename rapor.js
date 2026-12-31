@@ -32,6 +32,20 @@ function modeller(k, tur) {
   return m;
 }
 
+// Her kafenin en eski kaydı "ilk ziyaret", sonrakiler "tekrar ziyaret"
+export function ziyaretNumaralari(kayitlar) {
+  const m = new Map(), n = new Map();
+  for (const k of [...kayitlar].sort(ziyaretSirasi)) { const a = kafeAnahtari(k), i = (m.get(a) ?? 0) + 1; m.set(a, i); n.set(k.id, i); }
+  return n;
+}
+const isoGun = d => d.toISOString().slice(0, 10), utc = g => new Date(g + 'T00:00:00Z');
+export function takip(kayitlar, bugun) {
+  const b = utc(bugun), y = b.getUTCFullYear(), a = b.getUTCMonth(), pzt = new Date(b - ((b.getUTCDay() + 6) % 7) * 864e5);
+  const say = (x, z) => kayitlar.filter(k => k.tarih && k.tarih >= x && k.tarih < z).length, g = (...t) => isoGun(new Date(Date.UTC(...t)));
+  return { hafta: say(isoGun(pzt), isoGun(new Date(+pzt + 7 * 864e5))), gecenHafta: say(isoGun(new Date(pzt - 7 * 864e5)), isoGun(pzt)),
+    ay: say(g(y, a, 1), g(y, a + 1, 1)), gecenAy: say(g(y, a - 1, 1), g(y, a, 1)), yil: say(g(y, 0, 1), g(y + 1, 0, 1)), gecenYil: say(g(y - 1, 0, 1), g(y, 0, 1)) };
+}
+
 export function raporla(kayitlar, { bas = '', son = '', il = '' } = {}) {
   const ildeki = kayitlar.filter(k => !il || ilBul(k.sehir) === il);
   const secilen = ildeki.filter(k => (!bas && !son) || (k.tarih && (!bas || k.tarih >= bas) && (!son || k.tarih <= son)));
@@ -40,9 +54,12 @@ export function raporla(kayitlar, { bas = '', son = '', il = '' } = {}) {
     for (const k of liste) { const a = kafeAnahtari(k), e = m.get(a); if (!e || k.tarih > e.tarih || (k.tarih === e.tarih && +k.siraNo > +e.siraNo)) m.set(a, k); }
     return [...m.values()];
   };
-  const kafeler = sonuncu(secilen), pc = l => l.reduce((t, k) => t + (parseInt(k.pc, 10) || 0), 0);
+  const no = ziyaretNumaralari(kayitlar), kafeler = sonuncu(secilen), pc = l => l.reduce((t, k) => t + (parseInt(k.pc, 10) || 0), 0);
   const iller = new Map(), aylar = new Map(), firma = new Map();
-  for (const k of secilen) { const i = ilBul(k.sehir); (iller.get(i) ?? iller.set(i, []).get(i)).push(k); if (k.tarih) aylar.set(k.tarih.slice(0, 7), (aylar.get(k.tarih.slice(0, 7)) ?? 0) + 1); }
+  for (const k of secilen) { const i = ilBul(k.sehir); (iller.get(i) ?? iller.set(i, []).get(i)).push(k); 
+    if (k.tarih) { const a = k.tarih.slice(0, 7), o = aylar.get(a) ?? { ilk: 0, tekrar: 0 }; o[no.get(k.id) > 1 ? 'tekrar' : 'ilk']++; aylar.set(a, o); } }
+  const kafeSay = new Map();
+  for (const k of [...secilen].sort(ziyaretSirasi)) { const a = kafeAnahtari(k), o = kafeSay.get(a) ?? { sayi: 0 }; kafeSay.set(a, { ad: `${k.kafe.trim()} (${k.sehir.trim()})`, sayi: o.sayi + 1, son: k.tarih || o.son || '' }); }
   for (const k of kafeler) for (const f of new Map(firmalariAyir(k.firmalar).map(f => [anahtar(f), f])).entries()) { const o = firma.get(f[0]) ?? { ad: f[1], sayi: 0 }; o.sayi++; firma.set(f[0], o); }
   const sirala = l => l.sort((a, b) => b.sayi - a.sayi || a.ad.localeCompare(b.ad, 'tr'));
   const donanim = tur => {
@@ -53,10 +70,23 @@ export function raporla(kayitlar, { bas = '', son = '', il = '' } = {}) {
   return {
     secilen, ziyaret: secilen.length, kafe: kafeler.length, il: iller.size, pc: pc(kafeler), tarihsiz: secilen.filter(k => !k.tarih).length,
     iller: sirala([...iller].map(([ad, l]) => { const s = sonuncu(l); return { ad, sayi: l.length, kafe: s.length, pc: pc(s) }; })),
-    aylar: [...aylar].sort().map(([a, sayi]) => ({ ad: new Date(a + '-15T12:00').toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }), sayi })),
+aylar: ayListesi(aylar), kafeler: sirala([...kafeSay.values()]),
     ekran: donanim('ekran'), anakart: donanim('anakart'), monitor: donanim('monitor'), firmalar: sirala([...firma.values()]),
     eskiler: sonuncu(ildeki).filter(k => k.tarih).sort((a, b) => a.tarih.localeCompare(b.tarih)).slice(0, 10),
   };
+}
+
+// Aradaki boş ayları da gösterir
+function ayListesi(m) {
+  const l = [...m.keys()].sort(), s = [];
+  if (!l.length) return s;
+  for (let [y, a] = l[0].split('-').map(Number), i = 0; i < 1200; i++) {
+    const k = `${y}-${String(a).padStart(2, '0')}`, o = m.get(k) ?? { ilk: 0, tekrar: 0 }, d = new Date(k + '-15T12:00');
+    s.push({ ay: k, ad: d.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }), kisa: d.toLocaleDateString('tr-TR', { month: 'short' }), ...o, sayi: o.ilk + o.tekrar });
+    if (k >= l.at(-1)) break;
+    if (++a > 12) { a = 1; y++; }
+  }
+  return s;
 }
 
 export function csv(kayitlar) {
@@ -68,6 +98,7 @@ export function csv(kayitlar) {
 
 // ---- İlk ziyaret ile sonrakileri karşılaştırma ----
 const siraTarihi = k => k.tarih || (String(k.tarihMetin ?? '').match(/(\d{1,2})\D+(\d{1,2})\D+(\d{4})/)?.slice(1).reverse().map(x => x.padStart(2, '0')).join('-') ?? '');
+const ziyaretSirasi = (x, y) => siraTarihi(x).localeCompare(siraTarihi(y)) || (+x.siraNo || 1e9) - (+y.siraNo || 1e9) || (x.guncelleme ?? 0) - (y.guncelleme ?? 0);
 export const KARSILASTIR = [['pc', 'Bilgisayar'], ['ekran', 'Ekran kartı'], ['anakart', 'Anakart'], ['monitor', 'Monitör'], ['firmalar', 'Firmalar'], ['yetkili', 'Yetkili'], ['telefon', 'Telefon'], ['adres', 'Adres'], ['mail', 'Mail'], ['notlar', 'Notlar']];
 
 // Birden fazla ziyaret edilen kafeler; ziyaretler eskiden yeniye sıralı
@@ -75,7 +106,7 @@ export function tekrarlar(kayitlar, il = '') {
   const m = new Map();
   for (const k of kayitlar) if (!il || ilBul(k.sehir) === il) { const a = kafeAnahtari(k); (m.get(a) ?? m.set(a, []).get(a)).push(k); }
   return [...m].filter(([, l]) => l.length > 1).map(([a, l]) => {
-    l.sort((x, y) => siraTarihi(x).localeCompare(siraTarihi(y)) || (+x.siraNo || 1e9) - (+y.siraNo || 1e9) || (x.guncelleme ?? 0) - (y.guncelleme ?? 0));
+    l.sort(ziyaretSirasi);
     return { anahtar: a, ad: `${l.at(-1).kafe.trim()} (${l.at(-1).sehir.trim()})`, ziyaretler: l };
   }).sort((x, y) => x.ad.localeCompare(y.ad, 'tr'));
 }

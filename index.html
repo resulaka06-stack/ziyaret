@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.dropboxapi.com https://content.dropboxapi.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#1f4d3f">
+<meta name="theme-color" content="#0a7d5c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kafe Ziyaret">
 <title>Kafe Ziyaret</title>
@@ -19,32 +19,45 @@
   <p id="deneme" class="uyari" hidden>Deneme modu: gerçek kayıtlarınızdan ayrıdır.</p>
   <section id="s-form">
     <form id="form" novalidate autocomplete="off">
+      <button id="yeniZiyaret" type="button" class="ana" hidden>Bu kafeye yeni ziyaret ekle</button>
       <button id="karsiAc" type="button" hidden></button>
       <p id="eskiTarih" class="uyari" hidden></p>
-      <label>Şehir *<input name="sehir" data-oneri="sehir" enterkeyhint="next"></label>
-      <label>Kafe adı *<input name="kafe" enterkeyhint="next"></label>
-      <p id="ayniKafe" class="uyari" role="status" hidden></p>
-      <label>Ziyaret tarihi *<input name="tarih" type="date"></label>
-      <label>Yetkili ismi<input name="yetkili"></label>
-      <label>Telefon numarası<input name="telefon" type="tel"></label>
-      <label>Adres<textarea name="adres" rows="2"></textarea></label>
-      <label>Bilgisayar sayısı<input name="pc" type="text" inputmode="numeric"></label>
-      <fieldset data-model="monitor"><legend>Monitör</legend></fieldset>
-      <fieldset data-model="anakart"><legend>Anakart</legend></fieldset>
-      <fieldset data-model="ekran"><legend>Ekran kartı</legend></fieldset>
-      <label>Çalıştığı firmalar <small>(birden fazlaysa virgülle ayırın)</small><input name="firmalar" data-oneri="firmalar" data-coklu></label>
-      <label>Mail adresi<input name="mail" type="email" autocapitalize="off"></label>
-      <label>Kısa notlar<textarea name="notlar" rows="3"></textarea></label>
-      <fieldset id="fotoAlan"><legend>Fotoğraflar</legend>
+      <div class="kart"><h2>Ziyaret</h2>
+        <div class="izgara">
+          <label>Şehir *<input name="sehir" data-oneri="sehir" enterkeyhint="next"></label>
+          <label>Kafe adı *<input name="kafe" enterkeyhint="next"></label>
+          <p id="ayniKafe" class="uyari genis" role="status" hidden></p>
+          <label>Ziyaret tarihi *<input name="tarih" type="date"></label>
+          <label>Bilgisayar sayısı<input name="pc" type="text" inputmode="numeric"></label>
+        </div>
+      </div>
+      <div class="kart"><h2>İletişim</h2>
+        <div class="izgara">
+          <label>Yetkili ismi<input name="yetkili"></label>
+          <label>Telefon numarası<input name="telefon" type="tel"></label>
+          <label>Mail adresi<input name="mail" type="email" autocapitalize="off"></label>
+          <label>Adres<textarea name="adres" rows="2"></textarea></label>
+        </div>
+      </div>
+      <div class="kart"><h2>Donanım</h2>
+        <fieldset data-model="monitor"><legend>Monitör</legend></fieldset>
+        <fieldset data-model="anakart"><legend>Anakart</legend></fieldset>
+        <fieldset data-model="ekran"><legend>Ekran kartı</legend></fieldset>
+      </div>
+      <div class="kart"><h2>Firmalar ve notlar</h2>
+        <label>Çalıştığı firmalar <small>(birden fazlaysa virgülle ayırın)</small><input name="firmalar" data-oneri="firmalar" data-coklu></label>
+        <label>Kısa notlar<textarea name="notlar" rows="3"></textarea></label>
+      </div>
+      <div class="kart" id="fotoAlan"><h2>Fotoğraflar</h2>
         <div id="fotolar"></div>
         <p id="fotoBilgi" role="status"></p>
         <div class="dugmeler">
           <label class="dugme">Fotoğraf çek<input id="kamera" type="file" accept="image/*" capture="environment"></label>
           <label class="dugme">Galeriden seç<input id="galeri" type="file" accept="image/*" multiple></label>
         </div>
-      </fieldset>
+      </div>
       <p id="formHata" class="hata" role="alert" hidden></p>
-      <div class="dugmeler">
+      <div class="dugmeler eylem">
         <button type="submit" class="ana">Kaydet</button>
         <button type="button" id="vazgec">Temizle</button>
         <button type="button" id="sil" class="tehlike" hidden>Sil</button>
@@ -58,19 +71,22 @@
     <ul id="liste"></ul>
   </section>
   <section id="s-rapor" hidden>
+    <div class="sekme" role="group" aria-label="Rapor bölümü"><button data-bolum="takip" aria-pressed="true">Takip</button><button data-bolum="donanim" aria-pressed="false">Donanım</button><button data-bolum="karsi" aria-pressed="false">Karşılaştır</button></div>
+    <div id="rTakip"></div>
     <div class="suzgec">
-      <label>Dönem<select id="rDonem"><option value="tum">Tüm zamanlar</option><option value="buay">Bu ay</option><option value="gecenay">Geçen ay</option><option value="buyil">Bu yıl</option><option value="ozel">Tarih seç</option></select></label>
+      <label id="rDonemKutu">Dönem<select id="rDonem"><option value="tum">Tüm zamanlar</option><option value="buay">Bu ay</option><option value="gecenay">Geçen ay</option><option value="buyil">Bu yıl</option><option value="ozel">Tarih seç</option></select></label>
       <label>İl<select id="rIl"></select></label>
       <label class="rOzel" hidden>Başlangıç<input id="rBas" type="date"></label>
       <label class="rOzel" hidden>Bitiş<input id="rSon" type="date"></label>
     </div>
     <p id="rAciklama"></p>
-    <div id="rIcerik"></div>
-    <div id="rKarsi"></div>
+    <div id="rZiyaret" class="rBolum" data-b="takip"></div>
+    <div id="rDonanim" class="rBolum" data-b="donanim" hidden></div>
+    <div id="rKarsi" class="rBolum" data-b="karsi" hidden></div>
     <div class="dugmeler"><button id="rYazdir" class="ana">Yazdır / PDF</button><button id="rCsv">Listeyi Excel için indir (CSV)</button></div>
   </section>
   <section id="s-ayar" hidden>
-    <h2>Dropbox</h2>
+    <div class="kart"><h2>Dropbox</h2>
     <p id="dbxDurum" role="status"></p>
     <p id="alan" hidden></p>
     <button id="baglan" class="ana" hidden>Dropbox’a bağlan</button>
@@ -87,28 +103,31 @@
     </div>
     <p id="yuklemeSonuc" role="status"></p>
     <button id="cikis" hidden>Bağlantıyı kes</button>
-    <div id="yerelExcel">
+    </div>
+    <div id="yerelExcel" class="kart">
     <h2>Eski kayıtlar</h2>
     <p>Excel dosyasını seçin. Kayıtlar yalnızca bu cihaza alınır, Excel dosyası değişmez.</p>
     <label class="dosya">Excel dosyası seç<input id="excel" type="file" accept=".xlsx"></label>
     <p id="excelSonuc" role="status"></p>
     </div>
-    <h2>Fotoğraflar</h2>
+    <div class="kart"><h2>Fotoğraflar</h2>
     <label class="secenek"><input id="serit" type="checkbox"> Fotoğrafın altına kafe adı, şehir ve tarih yaz</label>
-    <h2>Model listesi</h2>
+    </div>
+    <div class="kart"><h2>Model listesi</h2>
     <p>Her satıra bir tane yazın. Kayıtlarda kullandığınız modeller ayrıca önerilir.</p>
     <label>Monitör<textarea data-liste="monitor" rows="6"></textarea></label>
     <label>Anakart<textarea data-liste="anakart" rows="6"></textarea></label>
     <label>Ekran kartı<textarea data-liste="ekran" rows="6"></textarea></label>
     <label>Firmalar<textarea data-liste="firmalar" rows="4"></textarea></label>
     <button id="listeKaydet" class="ana">Listeyi kaydet</button>
+    </div>
   </section>
 </main>
 <nav>
-  <button data-sayfa="form" aria-current="page">Yeni ziyaret</button>
-  <button data-sayfa="liste">Kayıtlar</button>
-  <button data-sayfa="rapor">Rapor</button>
-  <button data-sayfa="ayar">Ayarlar</button>
+  <button data-sayfa="form" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Yeni ziyaret</button>
+  <button data-sayfa="liste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Kayıtlar</button>
+  <button data-sayfa="rapor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-11"/></svg>Rapor</button>
+  <button data-sayfa="ayar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ayarlar</button>
 </nav>
 <div id="bildirim" role="status"></div>
 <dialog id="dlg"><p id="dlgMetin"></p><div class="dugmeler" id="dlgDugme"></div></dialog>

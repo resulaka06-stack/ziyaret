@@ -3,7 +3,7 @@ import { excelOku } from './xlsx.js';
 import { gonder, DosyaDegisti } from './senkron.js';
 import * as dbx from './dropbox.js';
 import { kucult } from './foto.js';
-import { raporla, ilBul, csv, tekrarlar, karsilastir, kafeAnahtari } from './rapor.js';
+import { raporla, ilBul, csv, tekrarlar, karsilastir, kafeAnahtari, takip, ziyaretNumaralari } from './rapor.js';
 import { fotolariGonder } from './fotosenkron.js';
 import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE } from './oneri.js';
 
@@ -129,7 +129,8 @@ function kayittanForm(k) {
   return { ...k, model };
 }
 function formAc(k = null, yeniKimlik = kimlik()) {
-  acik = k; formKimlik = k?.id ?? yeniKimlik;
+  acik = k; formKimlik = k?.id ?? yeniKimlik; yeniOnaylandi = false; eskiyeFoto = null;
+  $('#yeniZiyaret').hidden = !eskiMi(k);
   formDoldur(k ? kayittanForm(k) : { tarih: bugun() });
   ilk = formOku();
   $('#sil').hidden = !(k && k.kaynak === 'yeni' && k.durum === 'bekliyor');
@@ -150,10 +151,10 @@ const ayniKafeler = v => {
 function ayniKafeGoster() {
   const a = acik ? [] : ayniKafeler(formOku());
   $('#ayniKafe').hidden = !a.length;
-  if (a.length) $('#ayniKafe').textContent = `Bu kafe kayıtlı (son ziyaret: ${trTarih(a[0])}). Kaydederken ne yapılacağını soracağım.`;
+  if (a.length) $('#ayniKafe').textContent = `Bu kafe kayıtlı (son ziyaret: ${trTarih(a[0])}). Bu giriş ayrı bir ziyaret olarak eklenir, eskisi değişmez.`;
 }
 function taslakYaz() {
-  db.ayarYaz('taslak', { id: acik?.id ?? null, kimlik: formKimlik, v: formOku() }).catch(console.error);
+  db.ayarYaz('taslak', { id: acik?.id ?? null, kimlik: formKimlik, onay: yeniOnaylandi, v: formOku() }).catch(console.error);
 }
 const taslakSil = () => db.ayarYaz('taslak', null);
 
@@ -186,27 +187,52 @@ function kayitOlustur(v) {
   }
   return { ...k, degisen: [...degisen], durum: 'bekliyor', cakisma: null, guncelleme: Date.now() };
 }
+// ---- Eski ziyaretleri koruma: aynı kafeye her gidiş ayrı kayıttır ----
+let yeniOnaylandi = false, eskiyeFoto = null;
+const ZIYARET_ALANI = ['tarih', 'yetkili', 'telefon', 'adres', 'pc', 'firmalar', 'mail', 'notlar'];
+const eskiMi = k => !!k && k.tarih !== bugun();
+// Başka güne ait kayıtta dolu bir bilgi değişiyor mu? (Şehir/kafe adı düzeltmesi ve boş alan doldurma sayılmaz)
+function eskiyiEzer(v) {
+  if (!eskiMi(acik)) return false;
+  return ZIYARET_ALANI.some(a => ilk[a].trim() && v[a] !== ilk[a])
+    || MODEL.some(a => { const m = ilk.model[a]; return (m.eski.trim() || m.satirlar.length) && JSON.stringify(m) !== JSON.stringify(v.model[a]); });
+}
+// Açık kaydın bilgileriyle bugün tarihli yeni ziyaret başlatır; eski kayıt olduğu gibi kalır
+function yeniZiyareteCevir(v) {
+  const yeni = { ...v, tarih: v.tarih && v.tarih !== ilk.tarih ? v.tarih : bugun() };
+  formAc(); formDoldur(yeni); yeniOnaylandi = true;
+  taslakYaz(); sayfa('form');
+}
+async function boslariTamamla(k, v) {
+  await db.fotoSahibi(formKimlik, k.id); await yenile();
+  formAc(kayitlar.find(x => x.id === k.id));
+  const e = formOku(), dolu = [];
+  const adi = a => (form.elements[a].closest('label').firstChild.textContent).trim().replace(' *', '');
+  for (const a of DUZ) if (!['sehir', 'kafe', 'tarih'].includes(a) && v[a].trim() && v[a].trim() !== e[a].trim()) { if (e[a].trim()) dolu.push(adi(a)); else e[a] = v[a]; }
+  for (const a of MODEL) if (v.model[a].satirlar.length) { if (e.model[a].eski || e.model[a].satirlar.length) dolu.push(kutu(a).querySelector('legend').textContent); else e.model[a] = v.model[a]; }
+  formDoldur(e); taslakYaz(); sayfa('form');
+  await sor('Boş alanlar dolduruldu. Kontrol edip Kaydet’e basın.' + (dolu.length ? `\nZaten dolu olduğu için değiştirilmedi: ${dolu.join(', ')}.` : ''), [['Tamam', '']]);
+}
 async function kaydet() {
   fotoBekle();
-  const v = formOku(), h = hataBul(v);
+  let v = formOku();
+  const h = hataBul(v);
   $('#formHata').hidden = !h;
   if (h) { $('#formHata').textContent = h[1]; if (h[0]) form.elements[h[0]].focus(); return; }
   if (acik && JSON.stringify(v) === JSON.stringify(ilk)) { await taslakSil(); formAc(); sayfa('liste'); senkronla(); return bildir('Değişiklik yok.'); }
-  if (!acik) {
-    const [eski] = ayniKafeler(v);
+  if (acik && eskiyiEzer(v)) {
+    const c = await sor(`Bu kayıt ${trTarih(acik)} tarihli ziyarete ait. Değiştirdikleriniz nasıl kaydedilsin?`,
+      [['Yeni ziyaret olarak ekle (eskisi aynen kalır)', 'yeni', 'ana'], ['Eski kayıttaki yazım hatasını düzelt', 'duzelt'], ['Vazgeç', '']]);
+    if (!c) return;
+    if (c === 'yeni') { yeniZiyareteCevir(v); v = formOku(); }
+  }
+  if (!acik && !yeniOnaylandi) {
+    const ayni = ayniKafeler(v), bugunku = ayni.find(k => k.tarih === v.tarih), [eski] = ayni;
     if (eski) {
-      const c = await sor(`${eski.kafe.trim()} (${eski.sehir.trim()}) zaten kayıtlı.\nSon ziyaret: ${trTarih(eski)}`,
-        [['Yeni ziyaret ekle', 'yeni', 'ana'], ['Mevcut kaydı güncelle', 'guncelle'], ['Vazgeç', '']]);
+      const c = await sor(`${eski.kafe.trim()} (${eski.sehir.trim()}) zaten kayıtlı.\nSon ziyaret: ${trTarih(eski)}\nEski ziyaretlerin bilgileri değişmez.`,
+        [['Yeni ziyaret olarak ekle', 'yeni', 'ana'], ...(bugunku ? [['Aynı günkü kaydın boş alanlarını tamamla', 'tamamla']] : []), ['Vazgeç', '']]);
       if (!c) return;
-      if (c === 'guncelle') {
-        await db.fotoSahibi(formKimlik, eski.id); await yenile();
-        formAc(eski);
-        const e = formOku();
-        for (const a of DUZ) if (!['sehir', 'kafe'].includes(a) && v[a].trim()) e[a] = v[a];
-        for (const a of MODEL) if (v.model[a].satirlar.length) e.model[a] = { eski: '', satirlar: v.model[a].satirlar };
-        formDoldur(e); taslakYaz(); sayfa('form'); scrollTo(0, 0);
-        return bildir('Yazdıklarınız eski kayda işlendi. Kontrol edip Kaydet’e basın.');
-      }
+      if (c === 'tamamla') return boslariTamamla(bugunku, v);
     }
   }
   const k = kayitOlustur(v);
@@ -243,6 +269,11 @@ function fotoGoster() {
 let hazirlanan = 0;
 const fotoBekle = () => { if (hazirlanan) throw new Error('Fotoğraflar hazırlanıyor. Birkaç saniye sonra yeniden deneyin.'); };
 async function fotoEkle(dosyalar) {
+  if (eskiMi(acik) && eskiyeFoto !== acik.id) {
+    const c = await sor(`Bu kayıt ${trTarih(acik)} tarihli. Fotoğraf hangi ziyarete ait?`, [['Yeni ziyaret başlat', 'yeni', 'ana'], ['Bu eski ziyarete ekle', 'eski'], ['Vazgeç', '']]);
+    if (!c) return;
+    if (c === 'yeni') yeniZiyareteCevir(formOku()); else eskiyeFoto = acik.id;
+  }
   const sahip = formKimlik, hatali = [];
   let n = 0;
   if (!acik) taslakYaz();
@@ -342,9 +373,10 @@ function listele() {
   $('#sayac').textContent = kayitlar.length ? `${uygun.length} kayıt` : 'Henüz kayıt yok. Eski kayıtları Ayarlar’dan Excel dosyasını seçerek alabilirsiniz.';
   const fotoBekler = new Set(bekleyenFoto().map(f => f.kayitId));
   const yazi = k => (k.durum === 'gonderildi' || k.durum === 'excel') && fotoBekler.has(k.id) ? ['bekliyor', 'Fotoğraf bekliyor'] : [k.durum, DURUM[k.durum]];
+  const no = ziyaretNumaralari(kayitlar);
   $('#liste').replaceChildren(...uygun.map(k => el('li', {}, el('button', { type: 'button', onclick: () => korumali(duzenle)(k) },
     el('strong', { textContent: k.kafe.trim() }), el('span', { className: 'durum ' + yazi(k)[0], textContent: yazi(k)[1] }),
-    el('span', { className: 'alt', textContent: k.sehir.trim() }), el('span', { className: 'alt', textContent: trTarih(k) })))));
+    el('span', { className: 'alt', textContent: k.sehir.trim() + (no.get(k.id) > 1 ? `, ${no.get(k.id)}. ziyaret` : '') }), el('span', { className: 'alt', textContent: trTarih(k) })))));
 }
 const formFotolari = () => fotolar.filter(f => f.kayitId === formKimlik).sort((a, b) => a.eklenme - b.eklenme);
 const doluMu = () => (!acik && formFotolari().length > 0) || JSON.stringify(formOku()) !== JSON.stringify(ilk);
@@ -382,47 +414,95 @@ function raporGoster() {
   const secili = $('#rIl').value, iller = [...new Set(kayitlar.map(k => ilBul(k.sehir)))].sort((a, b) => a.localeCompare(b, 'tr'));
   $('#rIl').replaceChildren(el('option', { value: '', textContent: 'Tüm iller' }), ...iller.map(i => el('option', { value: i, textContent: i })));
   $('#rIl').value = iller.includes(secili) ? secili : '';
-  document.querySelectorAll('.rOzel').forEach(x => { x.hidden = $('#rDonem').value !== 'ozel'; });
+  bolumAc(bolum); takipGoster();
   const [bas, son] = donem(), r = sonRapor = raporla(kayitlar, { bas, son, il: $('#rIl').value });
   const tr = t => t.split('-').reverse().join('.');
   $('#rAciklama').textContent = `${$('#rIl').value || 'Tüm iller'}, ${bas || son ? `${bas ? tr(bas) : 'başlangıç'} – ${son ? tr(son) : 'bugün'}` : 'tüm zamanlar'}.` + (r.tarihsiz ? ` ${r.tarihsiz} kaydın tarihi okunamıyor, aylara eklenmedi.` : '');
   $('#rCsv').disabled = $('#rYazdir').disabled = !r.ziyaret;
-  if (!r.ziyaret) return $('#rIcerik').replaceChildren(el('p', { textContent: 'Bu seçimde ziyaret yok. Dönemi veya ili değiştirin.' }));
+  if (!r.ziyaret) {
+    const bos = () => el('p', { className: 'kart genis', textContent: kayitlar.length ? 'Bu seçimde ziyaret yok. Dönemi veya ili değiştirin.' : 'Henüz ziyaret yok. Kayıt ekleyince rapor burada oluşur.' });
+    $('#rZiyaret').replaceChildren(bos()); return $('#rDonanim').replaceChildren(bos());
+  }
   const kutu = (ad, n) => el('div', {}, el('dt', { textContent: ad }), el('dd', { textContent: n.toLocaleString('tr-TR') }));
   const donanim = [['Model', 'ad'], ['Kafe', 'sayi'], ['Adet', 'adet']], not = 'Kafe: kaç kafede var. Adet: yalnızca adedi net yazılmış kayıtların toplamı.';
-  $('#rIcerik').replaceChildren(
-    el('dl', { className: 'ozet' }, kutu('ziyaret', r.ziyaret), kutu('farklı kafe', r.kafe), kutu('il', r.il), kutu('bilgisayar', r.pc)),
-    el('p', { className: 'rNot', textContent: 'Bilgisayar ve donanım sayılarında her kafenin son ziyareti esas alınır.' }),
-    ...rTablo('Aylara göre ziyaret', [['Ay', 'ad'], ['Ziyaret', 'sayi']], r.aylar, { ilk: 24 }),
-    ...rTablo('İllere göre', [['İl', 'ad'], ['Ziyaret', 'sayi'], ['Kafe', 'kafe'], ['Bilgisayar', 'pc']], r.iller),
-    ...rTablo('Ekran kartları', donanim, r.ekran, { not }), ...rTablo('Anakartlar', donanim, r.anakart, { not }), ...rTablo('Monitörler', donanim, r.monitor, { not }),
-    ...rTablo('Çalışılan firmalar', [['Firma', 'ad'], ['Kafe', 'sayi']], r.firmalar),
-    ...rTablo('En uzun süredir gidilmeyen kafeler', [['Kafe', 'ad'], ['Son ziyaret', 'tarih']], r.eskiler.map(k => ({ ad: `${k.kafe.trim()} (${k.sehir.trim()})`, tarih: tr(k.tarih), sayi: 0 })), { cubuk: false, not: 'Dönem seçiminden etkilenmez.' }));
+  const kart = (parca, genis) => parca.length ? [el('div', { className: 'kart' + (genis ? ' genis' : '') }, ...parca)] : [];
+  const aySutun = [['Ay', 'ad'], ['İlk', 'ilk'], ['Tekrar', 'tekrar'], ['Toplam', 'sayi']];
+  $('#rZiyaret').replaceChildren(
+    ...kart([el('dl', { className: 'ozet' }, kutu('ziyaret', r.ziyaret), kutu('farklı kafe', r.kafe), kutu('il', r.il), kutu('bilgisayar', r.pc)),
+      el('p', { className: 'rNot', textContent: 'Bilgisayar sayısında her kafenin son ziyareti esas alınır.' })], true),
+    ...kart(r.aylar.length ? [el('h2', { textContent: 'Aylık ziyaret grafiği' }), ...ayGrafigi(r.aylar)] : [], true),
+    ...kart(rTablo('Kafelere göre ziyaret sayısı', [['Kafe', 'ad'], ['Son ziyaret', 'son'], ['Ziyaret', 'sayi']], r.kafeler.map(k => ({ ...k, son: k.son ? tr(k.son) : '–' })))),
+    ...kart(rTablo('İllere göre', [['İl', 'ad'], ['Ziyaret', 'sayi'], ['Kafe', 'kafe'], ['Bilgisayar', 'pc']], r.iller)),
+    ...kart(rTablo('Aylara göre ziyaret', aySutun, r.aylar, { ilk: 24 })),
+    ...kart(rTablo('En uzun süredir gidilmeyen kafeler', [['Kafe', 'ad'], ['Son ziyaret', 'tarih']], r.eskiler.map(k => ({ ad: `${k.kafe.trim()} (${k.sehir.trim()})`, tarih: tr(k.tarih), sayi: 0 })), { cubuk: false, not: 'Dönem seçiminden etkilenmez.' })));
+  $('#rDonanim').replaceChildren(
+    ...kart(rTablo('Ekran kartları', donanim, r.ekran, { not })), ...kart(rTablo('Anakartlar', donanim, r.anakart, { not })), ...kart(rTablo('Monitörler', donanim, r.monitor, { not })),
+    ...kart(rTablo('Çalışılan firmalar', [['Firma', 'ad'], ['Kafe', 'sayi']], r.firmalar)));
+}
+// Sütun grafiği: dokununca ayrıntı altta yazar, aynı sayılar tabloda da var
+function sutunGrafik(veri, seriler, bilgi) {
+  const enCok = Math.max(1, ...veri.map(v => v.sayi)), yazi = el('p', { className: 'grafikBilgi' }); yazi.setAttribute('role', 'status');
+  const g = el('div', { className: 'grafik' }, ...veri.map(v => {
+    const s = el('span', { className: 'sutun' }, ...seriler.filter(([a]) => v[a]).map(([a, renk]) => { const p = el('span'); p.style.height = Math.max(2, v[a] / enCok * 130) + 'px'; p.style.background = `var(${renk})`; return p; }));
+    const d = el('button', { type: 'button', title: bilgi(v) }, el('span', { className: 'deger', textContent: v.sayi || '' }), s, el('span', { className: 'ay', textContent: v.kisa }));
+    d.setAttribute('aria-label', bilgi(v)); d.setAttribute('aria-pressed', 'false');
+    d.onclick = () => { g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === d)); yazi.textContent = bilgi(v); };
+    return d;
+  }));
+  yazi.textContent = bilgi(veri.at(-1)); g.lastChild.setAttribute('aria-pressed', 'true');
+  return [g, yazi];
+}
+function ayGrafigi(aylar) {
+  const son = aylar.slice(-12), renk = (r, m) => { const i = el('i'); i.style.background = `var(${r})`; return el('span', {}, i, m); };
+  return [el('p', { className: 'rNot', textContent: aylar.length > 12 ? 'Son 12 ay. Bir aya dokununca ayrıntısı altta yazar.' : 'Bir aya dokununca ayrıntısı altta yazar.' }),
+    el('div', { className: 'gosterge' }, renk('--g2', 'Tekrar ziyaret'), renk('--g1', 'İlk ziyaret')),
+    ...sutunGrafik(son, [['tekrar', '--g2'], ['ilk', '--g1']], v => `${v.ad}: ${v.sayi} ziyaret (${v.ilk} ilk, ${v.tekrar} tekrar)`)];
+}
+// ---- Ziyaret takibi ----
+let hedef = 0;
+function takipGoster() {
+  const t = takip(kayitlar, bugun()), kutu = (n, ad, once) => el('div', {}, el('b', { textContent: n }), el('span', { textContent: ad }), el('small', { textContent: once }));
+  const g = el('input', { id: 'hedef', type: 'number', min: 0, max: 999, inputMode: 'numeric', value: hedef || '', placeholder: 'Yok' });
+  g.onchange = korumali(async () => { hedef = Math.min(999, Math.max(0, parseInt(g.value, 10) || 0)); await db.ayarYaz('hedef', hedef); takipGoster(); });
+  const kalan = hedef - t.ay, olcer = el('div', { className: 'olcer', hidden: !hedef }, el('span')); olcer.firstChild.style.width = hedef ? Math.min(100, t.ay / hedef * 100) + '%' : 0;
+  $('#rTakip').replaceChildren(el('div', { className: 'kart' }, el('h2', { textContent: 'Ziyaret sayılarım' }),
+    el('div', { className: 'sayaclar' }, kutu(t.hafta, 'bu hafta', `geçen hafta ${t.gecenHafta}`), kutu(t.ay, 'bu ay', `geçen ay ${t.gecenAy}`), kutu(t.yil, 'bu yıl', `geçen yıl ${t.gecenYil}`)),
+    el('div', { className: 'hedef' }, el('label', { htmlFor: 'hedef' }, 'Aylık hedefim ', el('small', { textContent: !hedef ? '(isterseniz yazın)' : kalan > 0 ? `${kalan} ziyaret kaldı` : 'Hedefe ulaştınız' })), g, olcer)));
+}
+let bolum = 'takip';
+function bolumAc(ad) {
+  bolum = ad;
+  document.querySelectorAll('.sekme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.bolum === ad));
+  document.querySelectorAll('.rBolum').forEach(b => { b.hidden = b.dataset.b !== ad; });
+  $('#rTakip').hidden = ad !== 'takip'; $('#rDonemKutu').hidden = $('#rAciklama').hidden = ad === 'karsi';
+  document.querySelectorAll('.rOzel').forEach(x => { x.hidden = ad === 'karsi' || $('#rDonem').value !== 'ozel'; });
 }
 // ---- İlk ve sonraki ziyaretler ----
 let karsiKafe = '', karsiZiyaret = '';
 function karsiGoster() {
   const liste = tekrarlar(kayitlar, $('#rIl').value), kutu = $('#rKarsi');
-  if (!kayitlar.length) return kutu.replaceChildren();
   const bas = [el('h2', { textContent: 'İlk ve sonraki ziyaretler' })];
-  if (!liste.length) return kutu.replaceChildren(...bas, el('p', { textContent: 'Bu seçimde birden fazla ziyaret edilen kafe yok.' }));
+  if (!liste.length) return kutu.replaceChildren(el('div', { className: 'kart genis' }, ...bas, el('p', { textContent: 'Bu seçimde birden fazla ziyaret edilen kafe yok.' })));
   const pc = k => parseInt(k.pc, 10) || 0, top = f => liste.reduce((t, x) => t + pc(f(x.ziyaretler)), 0), a = top(z => z[0]), b = top(z => z.at(-1));
   const x = liste.find(q => q.anahtar === karsiKafe) ?? liste[0], z = x.ziyaretler;
   karsiKafe = x.anahtar;
   const sonraki = z.slice(1).find(k => k.id === karsiZiyaret) ?? z.at(-1);
   const sec = (ad, id, deger, secenekler, degis) => { const s = el('select', { id, onchange: e => { degis(e.target.value); karsiGoster(); $('#' + id).focus(); } }, ...secenekler.map(([v, m]) => el('option', { value: v, textContent: m }))); s.value = deger; return el('label', {}, ad, s); };
   const satirlar = karsilastir(z[0], sonraki), degisen = satirlar.filter(s => s.degisti);
-  kutu.replaceChildren(...bas,
+  const pcVeri = z.map((k, i) => ({ sayi: pc(k), kisa: `${i + 1}.`, ad: `${i + 1}. ziyaret, ${trTarih(k)}` })).slice(-12);
+  kutu.replaceChildren(el('div', { className: 'kart genis' }, ...bas,
     el('p', { textContent: `${liste.length} kafeye birden fazla gidildi. Bu kafelerde bilgisayar sayısı ilk ziyarette ${a.toLocaleString('tr-TR')}, son ziyarette ${b.toLocaleString('tr-TR')}.` }),
     el('p', { className: 'rNot', textContent: 'Dönem seçiminden etkilenmez. Kafeler şehir ve ada göre eşleşir; farklı yazılmış adlar ayrı kafe sayılır.' }),
-    sec('Kafe', 'kKafe', x.anahtar, liste.map(q => [q.anahtar, `${q.ad}, ${q.ziyaretler.length} ziyaret`]), v => { karsiKafe = v; karsiZiyaret = ''; }),
-    ...(z.length > 2 ? [sec('İlk ziyaretle karşılaştırılacak ziyaret', 'kZiyaret', sonraki.id, z.slice(1).map((k, i) => [k.id, `${i + 2}. ziyaret, ${trTarih(k)}`]), v => { karsiZiyaret = v; })] : []),
+    el('div', { id: 'karsiSecim' }, sec('Kafe', 'kKafe', x.anahtar, liste.map(q => [q.anahtar, `${q.ad}, ${q.ziyaretler.length} ziyaret`]), v => { karsiKafe = v; karsiZiyaret = ''; }),
+    ...(z.length > 2 ? [sec('İlk ziyaretle karşılaştırılacak ziyaret', 'kZiyaret', sonraki.id, z.slice(1).map((k, i) => [k.id, `${i + 2}. ziyaret, ${trTarih(k)}`]), v => { karsiZiyaret = v; })] : []))),
+    el('div', { className: 'kart' }, el('h2', { textContent: 'Ziyaretlere göre bilgisayar sayısı' }), ...sutunGrafik(pcVeri, [['sayi', '--g1']], v => `${v.ad}: ${v.sayi} bilgisayar`)),
+    el('div', { className: 'kart' }, el('h2', { textContent: x.ad }),
     el('p', { textContent: degisen.length ? `${degisen.length} bilgi değişmiş: ${degisen.map(s => s.ad.toLocaleLowerCase('tr')).join(', ')}.` : 'İki ziyaret arasında değişen bilgi yok.' }),
     el('table', { className: 'kTablo' },
       el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: `İlk ziyaret, ${trTarih(z[0])}` }), el('th', { scope: 'col', textContent: `${z.indexOf(sonraki) + 1}. ziyaret, ${trTarih(sonraki)}` }))),
       ...satirlar.filter(s => s.ilk || s.sonra).map(s => el('tbody', {},
         el('tr', {}, el('th', { className: 'kAd', colSpan: 2, scope: 'rowgroup' }, s.ad, ...(s.degisti ? [el('span', { className: 'kFark', textContent: s.fark })] : []))),
-        el('tr', {}, el('td', { textContent: s.ilk || '–' }), el('td', { textContent: s.sonra || '–' }))))));
+        el('tr', {}, el('td', { textContent: s.ilk || '–' }), el('td', { textContent: s.sonra || '–' })))))));
 }
 async function csvIndir() {
   const ad = `Kafe ziyaretleri ${bugun()}.csv`, d = new File([csv(sonRapor.secilen)], ad, { type: 'text/csv' });
@@ -466,7 +546,7 @@ korumali(async () => {
   const tk = t?.id ? kayitlar.find(k => k.id === t.id) : null;
   if (t && (!t.id || tk)) {
     formAc(tk, t.kimlik);
-    formDoldur(t.v); sayfa('form');
+    formDoldur(t.v); yeniOnaylandi = !!t.onay; sayfa('form');
     if (doluMu()) bildir('Yarım kalan form geri getirildi.');
   }
   document.querySelectorAll('[data-liste]').forEach(x => { x.value = liste[x.dataset.liste].join('\n'); });
@@ -493,11 +573,14 @@ korumali(async () => {
     await db.kayitSil(acik.id); await db.fotoSahibi(acik.id, null); await taslakSil(); await yenile(); formAc(); sayfa('liste'); bildir('Kayıt silindi.');
   });
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => sayfa(b.dataset.sayfa); });
+  $('#yeniZiyaret').onclick = korumali(async () => { fotoBekle(); yeniZiyareteCevir(formOku()); bildir('Yeni ziyaret başladı. Değişenleri güncelleyin.'); });
   $('#karsiAc').onclick = () => {
     karsiKafe = kafeAnahtari(acik); karsiZiyaret = acik.id; $('#rIl').value = '';
-    sayfa('rapor'); setTimeout(() => $('#rKarsi').scrollIntoView(), 0);
+    bolum = 'karsi'; sayfa('rapor');
   };
   $('#ara').oninput = listele;
+  document.querySelectorAll('.sekme button').forEach(b => { b.onclick = () => bolumAc(b.dataset.bolum); });
+  hedef = await db.ayarOku('hedef') ?? 0;
   for (const i of ['#rDonem', '#rIl', '#rBas', '#rSon']) $(i).onchange = raporGoster;
   $('#rYazdir').onclick = () => print();
   $('#rCsv').onclick = korumali(csvIndir);
