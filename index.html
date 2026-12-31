@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.dropboxapi.com https://content.dropboxapi.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#1f4d3f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kafe Ziyaret">
+<title>Kafe Ziyaret</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikon-192.png">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<header><h1 id="baslik">Yeni ziyaret</h1><span id="ag" role="status"></span></header>
+<main>
+  <p id="deneme" class="uyari" hidden>Deneme modu: gerçek kayıtlarınızdan ayrıdır.</p>
+  <section id="s-form">
+    <form id="form" novalidate autocomplete="off">
+      <p id="eskiTarih" class="uyari" hidden></p>
+      <label>Şehir *<input name="sehir" data-oneri="sehir" enterkeyhint="next"></label>
+      <label>Kafe adı *<input name="kafe" enterkeyhint="next"></label>
+      <p id="ayniKafe" class="uyari" role="status" hidden></p>
+      <label>Ziyaret tarihi *<input name="tarih" type="date"></label>
+      <label>Yetkili ismi<input name="yetkili"></label>
+      <label>Telefon numarası<input name="telefon" type="tel"></label>
+      <label>Adres<textarea name="adres" rows="2"></textarea></label>
+      <label>Bilgisayar sayısı<input name="pc" type="text" inputmode="numeric"></label>
+      <fieldset data-model="monitor"><legend>Monitör</legend></fieldset>
+      <fieldset data-model="anakart"><legend>Anakart</legend></fieldset>
+      <fieldset data-model="ekran"><legend>Ekran kartı</legend></fieldset>
+      <label>Çalıştığı firmalar <small>(birden fazlaysa virgülle ayırın)</small><input name="firmalar" data-oneri="firmalar" data-coklu></label>
+      <label>Mail adresi<input name="mail" type="email" autocapitalize="off"></label>
+      <label>Kısa notlar<textarea name="notlar" rows="3"></textarea></label>
+      <fieldset id="fotoAlan"><legend>Fotoğraflar</legend>
+        <div id="fotolar"></div>
+        <p id="fotoBilgi" role="status"></p>
+        <div class="dugmeler">
+          <label class="dugme">Fotoğraf çek<input id="kamera" type="file" accept="image/*" capture="environment"></label>
+          <label class="dugme">Galeriden seç<input id="galeri" type="file" accept="image/*" multiple></label>
+        </div>
+      </fieldset>
+      <p id="formHata" class="hata" role="alert" hidden></p>
+      <div class="dugmeler">
+        <button type="submit" class="ana">Kaydet</button>
+        <button type="button" id="vazgec">Temizle</button>
+        <button type="button" id="sil" class="tehlike" hidden>Sil</button>
+      </div>
+    </form>
+  </section>
+  <section id="s-liste" hidden>
+    <div class="senkron"><span id="senkronDurum" role="status"></span><button id="gonder" type="button" hidden>Şimdi gönder</button></div>
+    <input id="ara" type="search" placeholder="Kafe, şehir, yetkili, telefon ara" aria-label="Kayıtlarda ara">
+    <p id="sayac"></p>
+    <ul id="liste"></ul>
+  </section>
+  <section id="s-ayar" hidden>
+    <h2>Dropbox</h2>
+    <p id="dbxDurum" role="status"></p>
+    <p id="alan" hidden></p>
+    <button id="baglan" class="ana" hidden>Dropbox’a bağlan</button>
+    <div id="kodKutu" hidden>
+      <p>1. Dropbox sayfasını açın, izin verin ve gösterilen kodu kopyalayın.</p>
+      <a id="dbxAc" class="dugme" target="_blank" rel="noopener">Dropbox sayfasını aç</a>
+      <label>2. Kodu buraya yapıştırın<input id="kod" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <button id="kodGonder" class="ana">Bağlan</button>
+    </div>
+    <div id="ilk" hidden>
+      <p>Dropbox’ta Excel dosyası yok. Kullanılacak dosyayı seçin, uygulama klasörünüze yüklenir.</p>
+      <button id="denemeYukle" class="ana" hidden>Deneme dosyasını yükle</button>
+      <label class="dosya">Dropbox’a yüklenecek Excel<input id="ilkExcel" type="file" accept=".xlsx"></label>
+    </div>
+    <p id="yuklemeSonuc" role="status"></p>
+    <button id="cikis" hidden>Bağlantıyı kes</button>
+    <div id="yerelExcel">
+    <h2>Eski kayıtlar</h2>
+    <p>Excel dosyasını seçin. Kayıtlar yalnızca bu cihaza alınır, Excel dosyası değişmez.</p>
+    <label class="dosya">Excel dosyası seç<input id="excel" type="file" accept=".xlsx"></label>
+    <p id="excelSonuc" role="status"></p>
+    </div>
+    <h2>Fotoğraflar</h2>
+    <label class="secenek"><input id="serit" type="checkbox"> Fotoğrafın altına kafe adı, şehir ve tarih yaz</label>
+    <h2>Model listesi</h2>
+    <p>Her satıra bir tane yazın. Kayıtlarda kullandığınız modeller ayrıca önerilir.</p>
+    <label>Monitör<textarea data-liste="monitor" rows="6"></textarea></label>
+    <label>Anakart<textarea data-liste="anakart" rows="6"></textarea></label>
+    <label>Ekran kartı<textarea data-liste="ekran" rows="6"></textarea></label>
+    <label>Firmalar<textarea data-liste="firmalar" rows="4"></textarea></label>
+    <button id="listeKaydet" class="ana">Listeyi kaydet</button>
+  </section>
+</main>
+<nav>
+  <button data-sayfa="form" aria-current="page">Yeni ziyaret</button>
+  <button data-sayfa="liste">Kayıtlar</button>
+  <button data-sayfa="ayar">Ayarlar</button>
+</nav>
+<div id="bildirim" role="status"></div>
+<dialog id="dlg"><p id="dlgMetin"></p><div class="dugmeler" id="dlgDugme"></div></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

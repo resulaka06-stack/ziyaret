@@ -1,0 +1,486 @@
+import * as db from './db.js';
+import { excelOku } from './xlsx.js';
+import { gonder, DosyaDegisti } from './senkron.js';
+import * as dbx from './dropbox.js';
+import { kucult } from './foto.js';
+import { fotolariGonder } from './fotosenkron.js';
+import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE } from './oneri.js';
+
+const $ = s => document.querySelector(s);
+const form = $('#form');
+const DUZ = ['sehir', 'kafe', 'tarih', 'yetkili', 'telefon', 'adres', 'pc', 'firmalar', 'mail', 'notlar'];
+const MODEL = ['monitor', 'anakart', 'ekran'];
+const DURUM = { excel: "Excel'de", bekliyor: 'Bekliyor', gonderildi: 'Gönderildi', hata: 'Hata' };
+
+let kayitlar = [], liste = HAZIR_LISTE, oneriler, acik = null, ilk = {}, fotolar = [], formKimlik = null, seritli = true;
+
+const el = (ad, oz = {}, ...cocuk) => { const e = Object.assign(document.createElement(ad), oz); e.append(...cocuk); return e; };
+const bugun = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const trTarih = k => k.tarih ? k.tarih.split('-').reverse().join('.') : (k.tarihMetin || 'Tarih yok');
+const kimlik = () => crypto.randomUUID?.() ?? [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+function bildir(m) {
+  const b = $('#bildirim'); b.textContent = m; b.classList.add('acik');
+  clearTimeout(bildir.t); bildir.t = setTimeout(() => b.classList.remove('acik'), 3500);
+}
+function sor(metin, secenekler) {
+  return new Promise(ok => {
+    const d = $('#dlg');
+    $('#dlgMetin').textContent = metin;
+    $('#dlgDugme').replaceChildren(...secenekler.map(([yazi, deger, sinif = '']) =>
+      el('button', { type: 'button', textContent: yazi, className: sinif, onclick: () => d.close(deger) })));
+    d.returnValue = '';
+    d.addEventListener('close', () => ok(d.returnValue), { once: true });
+    d.showModal();
+  });
+}
+
+// ---- Öneriler ----
+function oneriBagla(girdi, tur, coklu = false) {
+  const kap = el('div', { className: 'oneriKap' });
+  girdi.replaceWith(kap);
+  const ul = el('ul', { className: 'oneriler', hidden: true });
+  ul.setAttribute('role', 'listbox');
+  kap.append(girdi, ul);
+  let secili = -1;
+  const parca = () => coklu ? girdi.value.split(',').pop() : girdi.value;
+  const kapat = () => { ul.hidden = true; secili = -1; };
+  const sec = metin => {
+    girdi.value = coklu ? [...girdi.value.split(',').slice(0, -1).map(s => s.trim()), metin].join(', ') : metin;
+    girdi.dispatchEvent(new Event('input', { bubbles: true }));
+    kapat();
+  };
+  const goster = () => {
+    const bulunan = oneriAra(oneriler[tur], parca());
+    if (!bulunan.length || (bulunan.length === 1 && bulunan[0].metin === parca().trim())) return kapat();
+    secili = -1;
+    ul.replaceChildren(...bulunan.map(o => {
+      const li = el('li', { textContent: o.metin, onclick: e => { e.preventDefault(); sec(o.metin); } });
+      li.setAttribute('role', 'option');
+      return li;
+    }));
+    ul.hidden = false;
+  };
+  girdi.addEventListener('focus', goster);
+  girdi.addEventListener('input', goster);
+  girdi.addEventListener('blur', kapat);
+  ul.addEventListener('mousedown', e => e.preventDefault());
+  girdi.addEventListener('keydown', e => {
+    if (ul.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = ul.children.length;
+      secili = secili < 0 ? (e.key === 'ArrowDown' ? 0 : n - 1) : (secili + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      [...ul.children].forEach((li, i) => li.setAttribute('aria-selected', i === secili));
+      ul.children[secili].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && secili >= 0) { e.preventDefault(); sec(ul.children[secili].textContent); }
+    else if (e.key === 'Escape') kapat();
+  });
+}
+
+// ---- Model + adet satırları ----
+const kutu = ad => form.querySelector(`[data-model=${ad}]`);
+function satirEkle(ad, s = {}) {
+  const model = el('input', { className: 'model', value: s.model ?? '', placeholder: 'Model' });
+  const adet = el('input', { className: 'adet', value: s.adet ?? '', placeholder: 'Adet', inputMode: 'numeric' });
+  model.setAttribute('aria-label', 'Model'); adet.setAttribute('aria-label', 'Adet');
+  const sil = el('button', { type: 'button', textContent: '✕' });
+  sil.setAttribute('aria-label', 'Satırı sil');
+  const satir = el('div', { className: 'satir' }, model, adet, sil);
+  sil.onclick = () => { satir.remove(); taslakYaz(); };
+  kutu(ad).querySelector('.ekle').before(satir);
+  oneriBagla(model, ad);
+  return model;
+}
+function modelDoldur(ad, eski, satirlar) {
+  const f = kutu(ad);
+  f.replaceChildren(f.querySelector('legend'));
+  if (eski) f.append(el('label', {}, 'Kayıtlı metin', el('textarea', { className: 'eski', rows: 3, value: eski })));
+  f.append(el('button', { type: 'button', className: 'ekle', textContent: '+ Model ekle', onclick: () => satirEkle(ad).focus() }));
+  satirlar.forEach(s => satirEkle(ad, s));
+  if (!eski && !satirlar.length) satirEkle(ad);
+}
+function modelOku(ad) {
+  const f = kutu(ad);
+  return {
+    eski: f.querySelector('.eski')?.value ?? '',
+    satirlar: [...f.querySelectorAll('.satir')].map(s => ({
+      model: s.querySelector('.model').value.trim(), adet: s.querySelector('.adet').value.trim(),
+    })).filter(s => s.model || s.adet),
+  };
+}
+
+// ---- Form ----
+const formOku = () => ({
+  ...Object.fromEntries(DUZ.map(a => [a, form.elements[a].value])),
+  model: Object.fromEntries(MODEL.map(a => [a, modelOku(a)])),
+});
+function formDoldur(v) {
+  DUZ.forEach(a => { form.elements[a].value = v[a] ?? ''; });
+  MODEL.forEach(a => modelDoldur(a, v.model?.[a]?.eski ?? '', v.model?.[a]?.satirlar ?? []));
+}
+function kayittanForm(k) {
+  const model = {};
+  for (const a of MODEL) {
+    const s = k.satirlar?.[a];
+    model[a] = s && birlestir(s) === k[a] ? { eski: '', satirlar: s } : { eski: k[a], satirlar: [] };
+  }
+  return { ...k, model };
+}
+function formAc(k = null, yeniKimlik = kimlik()) {
+  acik = k; formKimlik = k?.id ?? yeniKimlik;
+  formDoldur(k ? kayittanForm(k) : { tarih: bugun() });
+  ilk = formOku();
+  $('#sil').hidden = !(k && k.kaynak === 'yeni' && k.durum === 'bekliyor');
+  $('#vazgec').textContent = k ? 'Vazgeç' : 'Temizle';
+  $('#eskiTarih').hidden = !k?.tarihMetin || !!k.tarih;
+  if (k?.tarihMetin) $('#eskiTarih').textContent = `Excel'deki tarih metin olarak yazılmış: "${k.tarihMetin}". Seçmezseniz olduğu gibi kalır.`;
+  $('#formHata').hidden = $('#ayniKafe').hidden = true;
+  fotoGoster();
+}
+const ayniKafeler = v => {
+  const s = anahtar(v.sehir), c = anahtar(v.kafe);
+  return s && c ? kayitlar.filter(k => k.id !== acik?.id && anahtar(k.sehir) === s && anahtar(k.kafe) === c)
+    .sort((a, b) => b.tarih.localeCompare(a.tarih)) : [];
+};
+function ayniKafeGoster() {
+  const a = acik ? [] : ayniKafeler(formOku());
+  $('#ayniKafe').hidden = !a.length;
+  if (a.length) $('#ayniKafe').textContent = `Bu kafe kayıtlı (son ziyaret: ${trTarih(a[0])}). Kaydederken ne yapılacağını soracağım.`;
+}
+function taslakYaz() {
+  db.ayarYaz('taslak', { id: acik?.id ?? null, kimlik: formKimlik, v: formOku() }).catch(console.error);
+}
+const taslakSil = () => db.ayarYaz('taslak', null);
+
+function hataBul(v) {
+  if (!v.sehir.trim()) return ['sehir', 'Şehir yazın.'];
+  if (!v.kafe.trim()) return ['kafe', 'Kafe adını yazın.'];
+  if (!v.tarih && !acik?.tarihMetin) return ['tarih', 'Ziyaret tarihini seçin.'];
+  if (v.pc.trim() && !/^\d+$/.test(v.pc.trim())) return ['pc', 'Bilgisayar sayısına yalnızca rakam yazın.'];
+  for (const a of MODEL) for (const s of v.model[a].satirlar) {
+    const ad = kutu(a).querySelector('legend').textContent;
+    if (!s.model) return [null, `${ad}: adet yazılmış ama model boş.`];
+    if (s.adet && !/^\d+$/.test(s.adet)) return [null, `${ad}: adede yalnızca rakam yazın.`];
+  }
+}
+// Yalnızca değişen alanlar yazılır, dokunulmayan eski metinler aynen kalır.
+function kayitOlustur(v) {
+  const k = acik ? structuredClone(acik) : { id: formKimlik, kaynak: 'yeni', satir: null, siraNo: '', olusturma: Date.now() };
+  const degisen = new Set(acik?.degisen ?? []);
+  // Excel'de satırı olan kayıtta ilk hâli sakla: başkası aynı hücreyi değiştirdiyse gönderirken anlaşılır.
+  const asilSakla = a => { if (k.siraNo) { k.asil ??= {}; k.asil[a] ??= a === 'tarih' ? acik.tarih || acik.tarihMetin || '' : acik[a] ?? ''; } };
+  for (const a of DUZ) if (!acik || v[a] !== ilk[a]) { asilSakla(a); k[a] = v[a].trim(); degisen.add(a); }
+  k.satirlar ??= {};
+  for (const a of MODEL) {
+    const m = v.model[a];
+    if (acik && JSON.stringify(m) === JSON.stringify(ilk.model[a])) continue;
+    asilSakla(a);
+    k[a] = [m.eski.trim(), birlestir(m.satirlar)].filter(Boolean).join(', ');
+    if (m.eski.trim()) delete k.satirlar[a]; else k.satirlar[a] = m.satirlar;
+    degisen.add(a);
+  }
+  return { ...k, degisen: [...degisen], durum: 'bekliyor', cakisma: null, guncelleme: Date.now() };
+}
+async function kaydet() {
+  fotoBekle();
+  const v = formOku(), h = hataBul(v);
+  $('#formHata').hidden = !h;
+  if (h) { $('#formHata').textContent = h[1]; if (h[0]) form.elements[h[0]].focus(); return; }
+  if (acik && JSON.stringify(v) === JSON.stringify(ilk)) { await taslakSil(); formAc(); sayfa('liste'); senkronla(); return bildir('Değişiklik yok.'); }
+  if (!acik) {
+    const [eski] = ayniKafeler(v);
+    if (eski) {
+      const c = await sor(`${eski.kafe.trim()} (${eski.sehir.trim()}) zaten kayıtlı.\nSon ziyaret: ${trTarih(eski)}`,
+        [['Yeni ziyaret ekle', 'yeni', 'ana'], ['Mevcut kaydı güncelle', 'guncelle'], ['Vazgeç', '']]);
+      if (!c) return;
+      if (c === 'guncelle') {
+        await db.fotoSahibi(formKimlik, eski.id); await yenile();
+        formAc(eski);
+        const e = formOku();
+        for (const a of DUZ) if (!['sehir', 'kafe'].includes(a) && v[a].trim()) e[a] = v[a];
+        for (const a of MODEL) if (v.model[a].satirlar.length) e.model[a] = { eski: '', satirlar: v.model[a].satirlar };
+        formDoldur(e); taslakYaz(); sayfa('form'); scrollTo(0, 0);
+        return bildir('Yazdıklarınız eski kayda işlendi. Kontrol edip Kaydet’e basın.');
+      }
+    }
+  }
+  const k = kayitOlustur(v);
+  await db.kayitYaz(k);
+  await taslakSil();
+  navigator.storage?.persist?.();
+  await yenile();
+  formAc(); sayfa('liste');
+  bildir('Cihaza kaydedildi.');
+  senkronla();
+}
+
+// ---- Fotoğraflar ----
+let resimAdresleri = [];
+function fotoGoster() {
+  resimAdresleri.forEach(URL.revokeObjectURL); resimAdresleri = [];
+  const f = formFotolari();
+  $('#fotolar').replaceChildren(...f.map((x, i) => {
+    const adres = URL.createObjectURL(new Blob([x.veri], { type: 'image/jpeg' })); resimAdresleri.push(adres);
+    const fig = el('figure', {}, el('img', { src: adres, alt: `Fotoğraf ${i + 1}` }), el('figcaption', { textContent: DURUM[x.durum] }));
+    if (x.durum === 'bekliyor' && !x.denendi) {
+      const b = el('button', { type: 'button', textContent: '✕', onclick: korumali(async () => {
+        if (await sor('Bu fotoğraf silinsin mi?', [['Vazgeç', ''], ['Sil', 'sil', 'tehlike']]) !== 'sil') return;
+        await db.fotoSil(x.id); await yenile(); fotoGoster();
+      }) });
+      b.setAttribute('aria-label', `Fotoğraf ${i + 1} sil`); fig.append(b);
+    }
+    return fig;
+  }));
+  $('#fotoBilgi').textContent = acik ? 'Eklenen fotoğraf hemen bu kayda bağlanır.' : 'Fotoğraflar, kaydı kaydedince gönderilir.';
+  if (acik?.foto) $('#fotoBilgi').append(' ', el('a', { href: dbx.webAdresi(acik.foto), target: '_blank', rel: 'noopener', textContent: 'Klasörü Dropbox’ta aç' }));
+}
+// Fotoğraf hazırlanırken form değişirse fotoğraf sahipsiz kalır; bitene kadar beklet.
+let hazirlanan = 0;
+const fotoBekle = () => { if (hazirlanan) throw new Error('Fotoğraflar hazırlanıyor. Birkaç saniye sonra yeniden deneyin.'); };
+async function fotoEkle(dosyalar) {
+  const sahip = formKimlik, hatali = [];
+  let n = 0;
+  if (!acik) taslakYaz();
+  hazirlanan++;
+  try {
+  for (const d of dosyalar) {
+    $('#fotoBilgi').textContent = `Fotoğraf hazırlanıyor: ${++n} / ${dosyalar.length}`;
+    let veri;
+    try { veri = await kucult(d); } catch (e) { console.warn(e); hatali.push(d.name); continue; }
+    await db.fotoYaz({ id: kimlik(), kayitId: sahip, veri, eklenme: Date.now() + n / 1000, durum: 'bekliyor' });
+  }
+  } finally { hazirlanan--; }
+  navigator.storage?.persist?.();
+  await yenile(); fotoGoster();
+  if (acik) senkronla();
+  if (hatali.length) throw new Error('Açılamayan dosya: ' + hatali.join(', '));
+}
+
+// ---- Dropbox ----
+let bagli = false, dosyaYok = false, senkronYazi = '', surer = null, tekrar = false;
+const bekleyenFoto = () => { const s = new Set(kayitlar.map(k => k.id)); return fotolar.filter(f => f.durum === 'bekliyor' && s.has(f.kayitId)); };
+function durumGoster() {
+  const n = kayitlar.filter(k => k.durum === 'bekliyor' || k.durum === 'hata').length, fn = bekleyenFoto().length;
+  $('#senkronDurum').textContent = surer ? 'Gönderiliyor…' : [n ? `${n} kayıt bekliyor.` : '', fn ? `${fn} fotoğraf bekliyor.` : '', bagli ? senkronYazi : 'Dropbox bağlı değil (Ayarlar).'].filter(Boolean).join(' ');
+  $('#gonder').hidden = !bagli; $('#gonder').disabled = !!surer;
+  $('#dbxDurum').textContent = bagli ? 'Bağlı. ' + senkronYazi : 'Bağlı değil. Kayıtlar yalnızca bu cihazda durur.';
+  $('#baglan').hidden = bagli || !$('#kodKutu').hidden; $('#cikis').hidden = !bagli; $('#ilk').hidden = !(bagli && dosyaYok); $('#yerelExcel').hidden = bagli;
+}
+function senkronla() {
+  if (surer) { tekrar = true; return surer; }
+  if (!bagli) return;
+  surer = (navigator.locks ? navigator.locks.request('senkron' + db.DENEME, senkronIs) : senkronIs())
+    .catch(e => {
+      console.warn(e);
+      dosyaYok = e instanceof dbx.DosyaYok;
+      if (e instanceof dbx.GirisGerekli) bagli = false;
+      senkronYazi = navigator.onLine && !(e instanceof TypeError) ? e.message : 'İnternet yok, bağlantı gelince gönderilecek.';
+    })
+    .finally(async () => {
+      surer = null; durumGoster();
+      if (!$('#s-liste').hidden) listele();
+      if (!$('#s-form').hidden) fotoGoster();
+      if (tekrar) { tekrar = false; senkronla(); }
+    });
+  durumGoster();
+  return surer;
+}
+async function senkronIs() {
+  const giden = (await db.tumKayitlar()).filter(k => k.durum === 'bekliyor' || k.durum === 'hata');
+  const { sonuclar, buf } = await gonder(dbx.excelDepo, giden);
+  await db.exceldenYenile(await excelOku(buf), giden, sonuclar);
+  await yenile();
+  // Fotoğraflar kayıt Excel'e yazıldıktan sonra gider. Yarıda kalırsa gidenlerin bağlantısı yine yazılır.
+  const baglar = new Map();
+  try {
+    await fotolariGonder({ depo: dbx.fotoDepo, kok: dbx.FOTO_KOK, seritli, fotolar: await db.tumFotolar(),
+      kayitlar: kayitlar.filter(k => k.siraNo && k.durum !== 'bekliyor' && k.durum !== 'hata'),
+      gonderildi: f => db.fotoYaz(f),
+      baglantiYaz: (k, klasor) => { if (k.foto !== klasor) baglar.set(k.id, { id: k.id, siraNo: k.siraNo, kaynak: 'excel', foto: klasor, degisen: ['foto'] }); } });
+  } finally {
+    if (baglar.size) {
+      const s = await gonder(dbx.excelDepo, [...baglar.values()], { fotoAdresi: dbx.webAdresi });
+      await db.exceldenYenile(await excelOku(s.buf));
+    }
+    await yenile();
+  }
+  dosyaYok = false;
+  senkronYazi = 'Son eşitleme: ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const a = await dbx.alanBilgisi().catch(() => null);
+  if (a?.toplam) {
+    const oran = a.dolu / a.toplam, gb = x => (x / 2 ** 30).toFixed(2).replace('.', ',');
+    $('#alan').hidden = false; $('#alan').className = oran > .85 ? 'uyari' : '';
+    $('#alan').textContent = `Dropbox alanı: ${gb(a.dolu)} / ${gb(a.toplam)} GB.` + (oran > .85 ? ' Alan dolmak üzere.' : '');
+    if (oran > .85) senkronYazi += '. Dropbox alanı dolmak üzere!';
+  }
+}
+async function cakismaCoz(k) {
+  const c = await sor(`${k.kafe.trim()}: ${k.mesaj}`, k.cakisma
+    ? [['Benim yazdığımı kullan', 'benim', 'ana'], ['Excel’dekini kullan', 'excel'], ['Kaydı aç', 'ac']] : [['Kaydı aç', 'ac']]);
+  if (c === 'benim') { delete k.asil; k.durum = 'bekliyor'; k.guncelleme = Date.now(); }
+  else if (c === 'excel') { k.durum = 'gonderildi'; delete k.asil; delete k.degisen; delete k.satirlar; }
+  else return c === 'ac';
+  delete k.cakisma; delete k.mesaj;
+  await db.kayitYaz(k); await yenile(); listele(); senkronla();
+  return false;
+}
+
+// ---- Liste ----
+function listele() {
+  durumGoster();
+  const parcalar = $('#ara').value.split(/\s+/).map(anahtar).filter(Boolean);
+  const uygun = kayitlar.filter(k => {
+    const m = anahtar([k.kafe, k.sehir, k.yetkili, k.telefon, k.firmalar, trTarih(k)].join(' '));
+    return parcalar.every(p => m.includes(p));
+  });
+  $('#sayac').textContent = kayitlar.length ? `${uygun.length} kayıt` : 'Henüz kayıt yok. Eski kayıtları Ayarlar’dan Excel dosyasını seçerek alabilirsiniz.';
+  const fotoBekler = new Set(bekleyenFoto().map(f => f.kayitId));
+  const yazi = k => (k.durum === 'gonderildi' || k.durum === 'excel') && fotoBekler.has(k.id) ? ['bekliyor', 'Fotoğraf bekliyor'] : [k.durum, DURUM[k.durum]];
+  $('#liste').replaceChildren(...uygun.map(k => el('li', {}, el('button', { type: 'button', onclick: () => korumali(duzenle)(k) },
+    el('strong', { textContent: k.kafe.trim() }), el('span', { className: 'durum ' + yazi(k)[0], textContent: yazi(k)[1] }),
+    el('span', { className: 'alt', textContent: k.sehir.trim() }), el('span', { className: 'alt', textContent: trTarih(k) })))));
+}
+const formFotolari = () => fotolar.filter(f => f.kayitId === formKimlik).sort((a, b) => a.eklenme - b.eklenme);
+const doluMu = () => (!acik && formFotolari().length > 0) || JSON.stringify(formOku()) !== JSON.stringify(ilk);
+async function duzenle(k) {
+  fotoBekle();
+  if (k.durum === 'hata' && !await cakismaCoz(k)) return;
+  if (doluMu() && await sor('Formda kaydedilmemiş bilgiler var. Silinsin mi?', [['Forma dön', ''], ['Sil ve kaydı aç', 'sil', 'tehlike']]) !== 'sil') return sayfa('form');
+  if (!acik) { await db.fotoSahibi(formKimlik, null); await yenile(); }
+  await taslakSil(); formAc(k); sayfa('form');
+}
+
+function sayfa(ad) {
+  for (const s of ['form', 'liste', 'ayar']) $('#s-' + s).hidden = s !== ad;
+  document.querySelectorAll('nav button').forEach(b => b.dataset.sayfa === ad ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('#baslik').textContent = ad === 'form' ? (acik ? 'Kaydı düzenle' : 'Yeni ziyaret') : ad === 'liste' ? 'Kayıtlar' : 'Ayarlar';
+  if (ad === 'liste') listele();
+  scrollTo(0, 0);
+}
+async function yenile() {
+  kayitlar = (await db.tumKayitlar()).sort((a, b) => b.tarih.localeCompare(a.tarih) || (b.guncelleme ?? 0) - (a.guncelleme ?? 0));
+  fotolar = await db.tumFotolar();
+  oneriler = onerileriKur(kayitlar, liste);
+}
+const agGoster = () => { $('#ag').textContent = navigator.onLine ? '' : 'İnternet yok, cihaza kaydediliyor'; };
+const korumali = is => async (...a) => { try { await is(...a); } catch (e) { console.error(e); await sor('İşlem tamamlanamadı: ' + e.message, [['Tamam', '']]); } };
+
+// ---- Başlat ----
+korumali(async () => {
+  liste = { ...HAZIR_LISTE, ...await db.ayarOku('liste') };
+  seritli = await db.ayarOku('serit') ?? true;
+  $('#serit').checked = seritli;
+  $('#serit').onchange = korumali(async e => { seritli = e.target.checked; await db.ayarYaz('serit', seritli); });
+  for (const i of ['#kamera', '#galeri']) $(i).onchange = korumali(async e => {
+    const d = [...e.target.files]; e.target.value = '';
+    if (d.length) await fotoEkle(d);
+  });
+  await yenile();
+  form.querySelectorAll('[data-oneri]').forEach(g => oneriBagla(g, g.dataset.oneri, 'coklu' in g.dataset));
+  formAc();
+  const t = await db.ayarOku('taslak');
+  const tk = t?.id ? kayitlar.find(k => k.id === t.id) : null;
+  if (t && (!t.id || tk)) {
+    formAc(tk, t.kimlik);
+    formDoldur(t.v); sayfa('form');
+    if (doluMu()) bildir('Yarım kalan form geri getirildi.');
+  }
+  document.querySelectorAll('[data-liste]').forEach(x => { x.value = liste[x.dataset.liste].join('\n'); });
+
+  let kaydediliyor = false;
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (kaydediliyor) return;
+    kaydediliyor = true;
+    try { await korumali(kaydet)(); } finally { kaydediliyor = false; }
+  });
+  form.addEventListener('input', () => { taslakYaz(); });
+  form.addEventListener('focusout', ayniKafeGoster);
+  $('#vazgec').onclick = korumali(async () => {
+    fotoBekle();
+    if (doluMu() && await sor('Yazdıklarınız silinsin mi?', [['Forma dön', ''], ['Sil', 'sil', 'tehlike']]) !== 'sil') return;
+    const eski = acik;
+    if (!eski) { await db.fotoSahibi(formKimlik, null); await yenile(); }
+    await taslakSil(); formAc(); sayfa(eski ? 'liste' : 'form');
+  });
+  $('#sil').onclick = korumali(async () => {
+    fotoBekle();
+    if (await sor(`${acik.kafe} kaydı bu cihazdan silinsin mi?`, [['Vazgeç', ''], ['Kaydı sil', 'sil', 'tehlike']]) !== 'sil') return;
+    await db.kayitSil(acik.id); await db.fotoSahibi(acik.id, null); await taslakSil(); await yenile(); formAc(); sayfa('liste'); bildir('Kayıt silindi.');
+  });
+  document.querySelectorAll('nav button').forEach(b => { b.onclick = () => sayfa(b.dataset.sayfa); });
+  $('#ara').oninput = listele;
+  $('#excel').onchange = async e => {
+    const [d] = e.target.files;
+    if (!d) return;
+    try {
+      const satirlar = await excelOku(await d.arrayBuffer());
+      await db.exceldenYenile(satirlar); await yenile();
+      const metinTarih = satirlar.filter(s => s.tarihMetin);
+      $('#excelSonuc').textContent = `${satirlar.length} kayıt alındı.` + (metinTarih.length ? ` Tarihi metin olarak yazılmış satır: ${metinTarih.map(s => s.satir).join(', ')}.` : '');
+    } catch (h) { $('#excelSonuc').textContent = 'Dosya okunamadı: ' + h.message; }
+    e.target.value = '';
+  };
+  $('#listeKaydet').onclick = korumali(async () => {
+    liste = Object.fromEntries([...document.querySelectorAll('[data-liste]')].map(x => [x.dataset.liste, x.value.split('\n').map(s => s.trim()).filter(Boolean)]));
+    await db.ayarYaz('liste', liste); await yenile(); bildir('Liste kaydedildi.');
+  });
+  $('#gonder').onclick = () => senkronla();
+  const kodAc = adres => { $('#dbxAc').href = adres; $('#kodKutu').hidden = false; durumGoster(); };
+  $('#baglan').onclick = korumali(async () => kodAc(await dbx.girisBaslat()));
+  $('#kodGonder').onclick = korumali(async () => {
+    if (!$('#kod').value.trim()) throw new Error('Kod boş.');
+    await dbx.girisTamamla($('#kod').value);
+    $('#kod').value = ''; $('#kodKutu').hidden = true; bagli = true; durumGoster();
+    bildir('Dropbox bağlandı.'); await senkronla();
+  });
+  $('#cikis').onclick = korumali(async () => {
+    if (await sor('Dropbox bağlantısı kesilsin mi? Kayıtlar bu cihazda kalır.', [['Vazgeç', ''], ['Bağlantıyı kes', 'kes', 'tehlike']]) !== 'kes') return;
+    await dbx.cikis(); bagli = dosyaYok = false; durumGoster();
+  });
+  const ilkYukle = async (buf, sorulsunMu) => {
+    const yaz = m => { $('#yuklemeSonuc').textContent = m; };
+    try {
+      yaz('Dosya okunuyor…');
+      const n = (await excelOku(buf)).length;
+      if (sorulsunMu && await sor(`"${sorulsunMu}" (${n} kayıt) Dropbox’a yüklensin mi?`, [['Vazgeç', ''], ['Yükle', 'yukle', 'ana']]) !== 'yukle') return yaz('Yükleme iptal edildi.');
+      yaz('Yükleniyor…');
+      // Dosya zaten oradaysa (önceki yanıt kaybolduysa) üzerine yazılmaz, olan kullanılır
+      try { await dbx.excelDepo.ilkYukleme(buf); } catch (e) { if (!(e instanceof DosyaDegisti)) throw e; }
+      yaz('Dosya Dropbox’a yüklendi.');
+      senkronla();
+    } catch (e) { console.warn(e); yaz('Yüklenemedi: ' + (e instanceof TypeError ? 'internet bağlantısı kurulamadı.' : e.message)); }
+  };
+  $('#ilkExcel').onchange = async e => {
+    const [d] = e.target.files;
+    if (!d) return;
+    const buf = await d.arrayBuffer(); e.target.value = '';
+    await ilkYukle(buf, d.name);
+  };
+  $('#denemeYukle').hidden = !db.DENEME;
+  $('#denemeYukle').onclick = async () => {
+    const y = await fetch('deneme.xlsx').catch(() => null);
+    if (!y?.ok) { $('#yuklemeSonuc').textContent = 'Deneme dosyası açılamadı. Siyah pencere açık mı?'; return; }
+    await ilkYukle(await y.arrayBuffer());
+  };
+  addEventListener('online', () => senkronla());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) senkronla(); });
+  addEventListener('online', agGoster); addEventListener('offline', agGoster); agGoster();
+  if (db.DENEME) document.title = 'DENEME - Kafe Ziyaret';
+  $('#deneme').hidden = !db.DENEME;
+  bagli = await dbx.bagliMi();
+  const yarimGiris = !bagli && await dbx.girisAdresi();   // kod alınırken uygulama yeniden açıldıysa
+  if (yarimGiris) kodAc(yarimGiris);
+  durumGoster();
+  document.body.dataset.hazir = '1';
+  senkronla();
+})();
+if ('serviceWorker' in navigator) {
+  // Yeni sürüm gelince sayfayı yenile. Yazılan bir şey varsa bekle, sonraki açılışta geçilir.
+  const eskiVar = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (eskiVar && document.body.dataset.hazir && !doluMu() && !hazirlanan && !surer && !$('#dlg').open) location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').catch(console.error);
+}

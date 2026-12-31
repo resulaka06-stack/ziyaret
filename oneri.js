@@ -1,0 +1,77 @@
+// Yazım farklarını birleştiren öneri mantığı. Kayıtlardaki metinleri değiştirmez.
+export const anahtar = s => String(s ?? '').replace(/[ıİ]/g, 'i').toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+
+const bosluk = s => s.replace(/\s+/g, ' ').trim();
+const EK = { ti: 'Ti', super: 'Super', xt: 'XT' };
+export const guzelEkran = s => bosluk(s.replace(/(RTX|GTX|RX|GT)\s*-?\s*(\d{3,4})\s*(T[Iİıi]|SUPER|XT)?(?![a-z0-9])/gi,
+  (_, seri, no, ek) => ` ${seri.toUpperCase()} ${no}${ek ? ' ' + EK[anahtar(ek)] : ''} `));
+
+// Serbest yazılmış eski metinlerden tek tek modelleri çıkarır.
+const MARKA = { asus: 'Asus', msi: 'MSI', gigabyte: 'Gigabyte', zotac: 'Zotac', inno3d: 'Inno3D', inno: 'Inno3D', galax: 'Galax', palit: 'Palit',
+  aoc: 'AOC', benq: 'BenQ', samsung: 'Samsung', lg: 'LG', dell: 'Dell', monster: 'Monster', viewsonic: 'ViewSonic', wiewsonic: 'ViewSonic', acer: 'Acer',
+  gamepower: 'GamePower', gameboster: 'GameBooster', gamebooster: 'GameBooster', zowie: 'Zowie', hp: 'HP', philips: 'Philips' };
+const M = '(?:\\b(inno\\s?3d|' + Object.keys(MARKA).join('|') + ')\\s*-?\\s*)?';
+const KALIP = {
+  ekran: new RegExp(M + '((?:(?:rog|strix|stirx|dual|tuf|prime)\\s+)*)(rtx|gtx|rx|gt)\\s*-?\\s*(\\d{3,4})(?:\\s*(ti|super|xt)(?![a-z0-9]))?', 'gi'),
+  anakart: new RegExp(M + '(prime\\s+)?(ex[-\\s]?)?\\b([abhxz]\\d{3}m?)(?:[-\\s]?(k|a|r|e|c|v\\d|gaming|plus)(?![a-z0-9]))?', 'gi'),
+  monitor: new RegExp(M + "(?:\\b([a-z]{2}\\d{2,3}[a-z]{1,4}\\d?[a-z]?)\\b|(?:\\b(2[4-9]|3[0-4])\\b['\"\\s]*(?:curved\\s*)?(?:1\\s*ms\\s*)?)?(\\d{3})\\s*hz)", 'gi'),
+};
+const marka = m => m ? MARKA[anahtar(m)] + ' ' : '';
+const YAZ = {
+  ekran: ([, m, seri, tur, no, ek]) => marka(m) + (/dual/i.test(seri) ? 'Dual ' : /sti?rix|stirx/i.test(seri) ? 'Strix ' : '') + tur.toUpperCase() + ' ' + no + (ek ? ' ' + EK[ek.toLowerCase()] : ''),
+  anakart: ([, m, prime, ex, no, ek]) => marka(m) + (prime ? 'Prime ' : '') + (ex ? 'EX-' : '') + no.toUpperCase() + (ek ? '-' + (ek.length > 2 ? ek[0].toUpperCase() + ek.slice(1).toLowerCase() : ek.toUpperCase()) : ''),
+  monitor: ([, m, kod, boy, hz]) => kod ? marka(m) + kod.toUpperCase() : m ? marka(m) + (boy ? boy + ' ' : '') + hz + 'Hz' : '',
+};
+export function modelleriAyir(metin, tur) {
+  const duz = String(metin ?? '').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return [...duz.matchAll(KALIP[tur])].map(YAZ[tur]).filter(Boolean);
+}
+export const firmalariAyir = m => String(m ?? '').split(/[\\/,;\n]|\s-\s|\sve\s/).map(bosluk)
+  .filter(p => p.length >= 2 && p.split(' ').length <= 3 && !/\.$|internet|ikinci el|al[ıi]yor|yap[ıi]yor|bak[ıi]yor|al[ıi]m/i.test(p));
+
+export const ILLER = 'Adana,Adıyaman,Afyonkarahisar,Ağrı,Aksaray,Amasya,Ankara,Antalya,Ardahan,Artvin,Aydın,Balıkesir,Bartın,Batman,Bayburt,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,Diyarbakır,Düzce,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Iğdır,Isparta,İstanbul,İzmir,Kahramanmaraş,Karabük,Karaman,Kars,Kastamonu,Kayseri,Kırıkkale,Kırklareli,Kırşehir,Kilis,Kocaeli,Konya,Kütahya,Malatya,Manisa,Mardin,Mersin,Muğla,Muş,Nevşehir,Niğde,Ordu,Osmaniye,Rize,Sakarya,Samsun,Siirt,Sinop,Sivas,Şanlıurfa,Şırnak,Tekirdağ,Tokat,Trabzon,Tunceli,Uşak,Van,Yalova,Yozgat,Zonguldak'.split(',');
+
+export const HAZIR_LISTE = {
+  monitor: ['Asus VG279QM', 'Asus VG259QM', 'Asus XG27VQ', 'AOC 27 240Hz', 'AOC 24 165Hz', 'BenQ 27 240Hz', 'Samsung 27 240Hz'],
+  anakart: ['Asus H310M-K', 'Asus H510M-K', 'Asus H610M-K', 'Asus B650M-K', 'Asus B650M-R', 'Asus Prime B450M-K', 'Asus Prime B760M-K'],
+  ekran: ['GTX 1050 Ti', 'GTX 1060', 'GTX 1650', 'GTX 1660 Super', 'RTX 2060', 'RTX 3050', 'RTX 3060', 'RTX 3060 Ti', 'RTX 3070', 'RTX 4060', 'RTX 4060 Ti', 'RTX 4070', 'RTX 5060', 'RTX 5060 Ti', 'RTX 5070'],
+  firmalar: [],
+};
+
+export function onerileriKur(kayitlar, liste) {
+  const topla = (hazir, eskiler) => {
+    const m = new Map();
+    for (const t of hazir) if (anahtar(t)) m.set(anahtar(t), { metin: bosluk(t), sayi: 0 });
+    const yazimlar = new Map();
+    for (const t of eskiler) {
+      const a = anahtar(t);
+      if (!a) continue;
+      if (!m.has(a)) { m.set(a, { metin: t, sayi: 0 }); yazimlar.set(a, new Map()); }
+      m.get(a).sayi++;
+      const y = yazimlar.get(a);
+      if (y) {                       // listede yoksa en çok kullanılan yazım gösterilir
+        y.set(t, (y.get(t) ?? 0) + 1);
+        m.get(a).metin = [...y].sort((p, q) => q[1] - p[1])[0][0];
+      }
+    }
+    return [...m].map(([a, o]) => ({ a, ...o }));
+  };
+  const modeller = (k, ad) => k.satirlar?.[ad]?.map(s => s.model) ?? modelleriAyir(k[ad], ad);
+  return {
+    sehir: topla(ILLER, kayitlar.map(k => bosluk(k.sehir))),
+    monitor: topla(liste.monitor, kayitlar.flatMap(k => modeller(k, 'monitor'))),
+    anakart: topla(liste.anakart, kayitlar.flatMap(k => modeller(k, 'anakart'))),
+    ekran: topla(liste.ekran.map(guzelEkran), kayitlar.flatMap(k => modeller(k, 'ekran')).map(guzelEkran)),
+    firmalar: topla(liste.firmalar, kayitlar.flatMap(k => firmalariAyir(k.firmalar))),
+  };
+}
+
+export function oneriAra(liste, yazi, adet = 8) {
+  const a = anahtar(yazi);
+  return liste.filter(o => o.a.includes(a))
+    .sort((p, q) => (q.a.startsWith(a) - p.a.startsWith(a)) || q.sayi - p.sayi || p.metin.localeCompare(q.metin, 'tr'))
+    .slice(0, adet);
+}
+
+export const birlestir = satirlar => satirlar.map(s => s.adet ? `${s.model} ${s.adet} adet` : s.model).join(', ');
