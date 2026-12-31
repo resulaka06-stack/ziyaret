@@ -63,12 +63,16 @@ export function onerileriKur(kayitlar, liste) {
   for (const t in yazilanMarka) for (const k of kayitlar) for (const s of k.satirlar?.[t] ?? []) if (s.marka) yazilanMarka[t].add(bosluk(s.marka));
   const markalar = Object.fromEntries(Object.keys(MARKALAR).map(t => ['marka_' + t, topla(MARKALAR[t], kayitlar.flatMap(k => modeller(k, t).map(m => markaAyir(m, t).marka)))]));
   return { ...markalar, ...modelOneri() };
-  function modeller(k, ad) { return k.satirlar?.[ad]?.map(tamAd) ?? modelleriAyir(k[ad], ad); }
+  function modeller(k, ad) {
+    if (ad === 'diger') return (k.satirlar?.diger ?? []).map(s => tamAd({ ...s, urun: '' })).filter(Boolean);
+    return k.satirlar?.[ad]?.map(tamAd) ?? modelleriAyir(k[ad], ad); }
   function modelOneri() { return {
     sehir: topla(ILLER, kayitlar.map(k => bosluk(k.sehir))),
     monitor: topla(liste.monitor, kayitlar.flatMap(k => modeller(k, 'monitor'))),
     anakart: topla(liste.anakart, kayitlar.flatMap(k => modeller(k, 'anakart'))),
     ekran: topla(liste.ekran.map(guzelEkran), kayitlar.flatMap(k => modeller(k, 'ekran')).map(guzelEkran)),
+    urun: topla(URUNLER, kayitlar.flatMap(k => (k.satirlar?.diger ?? []).map(s => s.urun ?? ''))),
+    diger: topla([], kayitlar.flatMap(k => modeller(k, 'diger'))),
     klavye: topla(liste.klavye, kayitlar.flatMap(k => modeller(k, 'klavye'))),
     mouse: topla(liste.mouse, kayitlar.flatMap(k => modeller(k, 'mouse'))),
     firmalar: topla(liste.firmalar, kayitlar.flatMap(k => firmalariAyir(k.firmalar))),
@@ -83,7 +87,7 @@ export function oneriAra(liste, yazi, adet = 8) {
 }
 
 // Excel'de tek hücrede durur: "Asus VG279QM 20 adet"
-export const tamAd = s => [s.marka, s.model].filter(Boolean).join(' ');
+export const tamAd = s => [s.urun, s.marka, s.model].filter(Boolean).join(' ');
 export const birlestir = satirlar => satirlar.map(s => s.adet ? `${tamAd(s)} ${s.adet} adet` : tamAd(s)).join(', ');
 
 // Formdaki marka önerileri; listede olmayan marka da yazılabilir ve sonra önerilir
@@ -93,7 +97,9 @@ const MARKALAR = {
   ekran: ['Asus', 'MSI', 'Gigabyte', 'Zotac', 'Palit', 'Inno3D', 'Galax', 'PNY', 'Gainward', 'Sapphire', 'XFX', 'PowerColor', 'Colorful'],
   klavye: ['Logitech', 'Razer', 'HyperX', 'SteelSeries', 'Asus', 'Corsair', 'Redragon', 'Rampage', 'Everest', 'Bloody', 'A4Tech', 'MSI', 'GamePower', 'GameBooster', 'Monster'],
   mouse: ['Logitech', 'Razer', 'HyperX', 'SteelSeries', 'Zowie', 'Asus', 'Corsair', 'Redragon', 'Rampage', 'Everest', 'Bloody', 'A4Tech', 'MSI', 'GamePower', 'GameBooster', 'Monster'],
+  diger: ['HyperX', 'Logitech', 'Razer', 'SteelSeries', 'Corsair', 'Asus', 'MSI', 'Kingston', 'Intel', 'AMD', 'Samsung', 'Cooler Master', 'Rampage', 'Everest', 'GamePower', 'GameBooster'],
 };
+const URUNLER = ['Kulaklık', 'Mouse pad', 'Oyuncu koltuğu', 'Masa', 'Kasa', 'Güç kaynağı', 'İşlemci', 'RAM', 'SSD', 'Soğutucu', 'Mikrofon', 'Kamera'];
 const yazilanMarka = Object.fromEntries(Object.keys(MARKALAR).map(t => [t, new Set()]));
 export function markaAyir(metin, tur) {
   const m = bosluk(String(metin ?? '')), a = m.replace(/[ıİ]/g, 'i').toLowerCase();

@@ -93,3 +93,4 @@ label.dugme:focus-within{outline:3px solid var(--ana);outline-offset:1px}
 @media print{:root{--zemin:#fff;--kart:#fff;--yazi:#000;--soluk:#444;--cizgi:#bbb;--golge:none;--g1:#0a7d5c;--g2:#f47230;color-scheme:light}body{padding:0}nav,#ag,#bildirim,.suzgec,.sekme,.dugmeler,.rDaha,.hedef input,#karsiSecim{display:none!important}main{max-width:none;padding:0}.rBolum,.rBolum[hidden]{display:block!important}.kart{padding:10px 0}.cubuk,.grafik span,.gosterge i,.olcer,.olcer span{print-color-adjust:exact;-webkit-print-color-adjust:exact}.rTablo tr,.grafik,.kTablo tbody{break-inside:avoid}h2{break-after:avoid}}
 #konum{width:100%;color:var(--ana)}small a{color:var(--ana)}
 #haritaAc{display:block;text-align:center;margin-top:8px}
+.satir>:has(.urun){grid-column:1/-1}.yeniUrun{color:var(--ana);font-weight:600!important}.yeniUrun[aria-selected=true]{color:var(--anaYazi)}

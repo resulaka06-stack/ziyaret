@@ -20,7 +20,7 @@ export const kafeAnahtari = k => anahtar(k.sehir) + '|' + anahtar(k.kafe);
 // Marka farkını birleştirir: "Asus RTX 3060 Ti" ve "MSI RTX3060TI" -> "RTX 3060 Ti"
 const CIP = /(RTX|GTX|RX|GT) \d{3,4}(?: (?:Ti|Super|XT))?/;
 const KART = /(?:EX-)?[ABHXZ]\d{3}M?(?:-[A-Za-z0-9]+)?/;
-const sade = { ekran: m => m.match(CIP)?.[0] ?? m, anakart: m => m.match(KART)?.[0] ?? m, monitor: m => m, klavye: m => m, mouse: m => m };
+const sade = { ekran: m => m.match(CIP)?.[0] ?? m, anakart: m => m.match(KART)?.[0] ?? m, monitor: m => m, klavye: m => m, mouse: m => m, diger: m => m };
 function modeller(k, tur) {
   const m = new Map(), metin = String(k[tur] ?? ''), parcalar = metin.split(/,\s+/).filter(Boolean);
   const kesin = parcalar.map(p => p.match(/^(.+?) (\d+) adet$/));
@@ -71,7 +71,7 @@ export function raporla(kayitlar, { bas = '', son = '', il = '' } = {}) {
     secilen, ziyaret: secilen.length, kafe: kafeler.length, il: iller.size, pc: pc(kafeler), tarihsiz: secilen.filter(k => !k.tarih).length,
     iller: sirala([...iller].map(([ad, l]) => { const s = sonuncu(l); return { ad, sayi: l.length, kafe: s.length, pc: pc(s) }; })),
 aylar: ayListesi(aylar), kafeler: sirala([...kafeSay.values()]),
-    ekran: donanim('ekran'), anakart: donanim('anakart'), monitor: donanim('monitor'), klavye: donanim('klavye'), mouse: donanim('mouse'), firmalar: sirala([...firma.values()]),
+    ekran: donanim('ekran'), anakart: donanim('anakart'), monitor: donanim('monitor'), klavye: donanim('klavye'), mouse: donanim('mouse'), diger: donanim('diger'), firmalar: sirala([...firma.values()]),
     eskiler: sonuncu(ildeki).filter(k => k.tarih).sort((a, b) => a.tarih.localeCompare(b.tarih)).slice(0, 10),
   };
 }
@@ -91,15 +91,15 @@ function ayListesi(m) {
 
 export function csv(kayitlar) {
   const h = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  const s = [['Sıra No', 'Şehir', 'Kafe', 'Yetkili', 'Ziyaret Tarihi', 'Telefon', 'Adres', 'Bilgisayar', 'Monitör', 'Anakart', 'Ekran Kartı', 'Notlar', 'Firmalar', 'Mail', 'Klavye', 'Mouse']];
-  for (const k of kayitlar) s.push([k.siraNo, k.sehir, k.kafe, k.yetkili, k.tarih ? k.tarih.split('-').reverse().join('.') : k.tarihMetin, k.telefon, k.adres, k.pc, k.monitor, k.anakart, k.ekran, k.notlar, k.firmalar, k.mail, k.klavye, k.mouse]);
+  const s = [['Sıra No', 'Şehir', 'Kafe', 'Yetkili', 'Ziyaret Tarihi', 'Telefon', 'Adres', 'Bilgisayar', 'Monitör', 'Anakart', 'Ekran Kartı', 'Notlar', 'Firmalar', 'Mail', 'Klavye', 'Mouse', 'Diğer Ürünler']];
+  for (const k of kayitlar) s.push([k.siraNo, k.sehir, k.kafe, k.yetkili, k.tarih ? k.tarih.split('-').reverse().join('.') : k.tarihMetin, k.telefon, k.adres, k.pc, k.monitor, k.anakart, k.ekran, k.notlar, k.firmalar, k.mail, k.klavye, k.mouse, k.diger]);
   return '\ufeff' + s.map(r => r.map(h).join(';')).join('\r\n');
 }
 
 // ---- İlk ziyaret ile sonrakileri karşılaştırma ----
 const siraTarihi = k => k.tarih || (String(k.tarihMetin ?? '').match(/(\d{1,2})\D+(\d{1,2})\D+(\d{4})/)?.slice(1).reverse().map(x => x.padStart(2, '0')).join('-') ?? '');
 const ziyaretSirasi = (x, y) => siraTarihi(x).localeCompare(siraTarihi(y)) || (+x.siraNo || 1e9) - (+y.siraNo || 1e9) || (x.guncelleme ?? 0) - (y.guncelleme ?? 0);
-export const KARSILASTIR = [['pc', 'Bilgisayar'], ['ekran', 'Ekran kartı'], ['anakart', 'Anakart'], ['monitor', 'Monitör'], ['klavye', 'Klavye'], ['mouse', 'Mouse'], ['firmalar', 'Firmalar'], ['yetkili', 'Yetkili'], ['telefon', 'Telefon'], ['adres', 'Adres'], ['mail', 'Mail'], ['notlar', 'Notlar']];
+export const KARSILASTIR = [['pc', 'Bilgisayar'], ['ekran', 'Ekran kartı'], ['anakart', 'Anakart'], ['monitor', 'Monitör'], ['klavye', 'Klavye'], ['mouse', 'Mouse'], ['diger', 'Diğer ürünler'], ['firmalar', 'Firmalar'], ['yetkili', 'Yetkili'], ['telefon', 'Telefon'], ['adres', 'Adres'], ['mail', 'Mail'], ['notlar', 'Notlar']];
 
 // Birden fazla ziyaret edilen kafeler; ziyaretler eskiden yeniye sıralı
 export function tekrarlar(kayitlar, il = '') {

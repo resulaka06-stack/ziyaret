@@ -11,7 +11,7 @@ import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, mod
 const $ = s => document.querySelector(s);
 const form = $('#form');
 const DUZ = ['sehir', 'kafe', 'tarih', 'yetkili', 'telefon', 'adres', 'pc', 'firmalar', 'mail', 'notlar'];
-const MODEL = ['monitor', 'anakart', 'ekran', 'klavye', 'mouse'];
+const MODEL = ['monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger'];
 const DURUM = { excel: "Excel'de", bekliyor: 'Bekliyor', gonderildi: 'Gönderildi', hata: 'Hata' };
 
 let kayitlar = [], liste = HAZIR_LISTE, oneriler, acik = null, ilk = {}, fotolar = [], formKimlik = null, seritli = true;
@@ -38,7 +38,7 @@ function sor(metin, secenekler) {
 }
 
 // ---- Öneriler ----
-function oneriBagla(girdi, tur, coklu = false, { ara, secince } = {}) {   // ara: öneri listesini, secince: seçilenin yazılışını değiştirir
+function oneriBagla(girdi, tur, coklu = false, { ara, secince, ekle } = {}) {   // ara: öneri listesini, secince: seçilenin yazılışını değiştirir
   const kap = el('div', { className: 'oneriKap' });
   girdi.replaceWith(kap);
   const ul = el('ul', { className: 'oneriler', hidden: true });
@@ -55,13 +55,18 @@ function oneriBagla(girdi, tur, coklu = false, { ara, secince } = {}) {   // ara
   };
   const goster = () => {
     const bulunan = oneriAra(ara ? ara() : oneriler[tur], parca());
-    if (!bulunan.length || (bulunan.length === 1 && bulunan[0].metin === parca().trim())) return kapat();
+    const yazi = parca().trim(), yeni = ekle && yazi && !bulunan.some(o => o.a === anahtar(yazi));   // listede yok: elle ekleme satırı
+    if ((!bulunan.length && !yeni) || (bulunan.length === 1 && bulunan[0].metin === yazi)) return kapat();
     secili = -1;
     ul.replaceChildren(...bulunan.map(o => {
       const li = el('li', { textContent: o.metin, onclick: e => { e.preventDefault(); sec(o.metin); } });
       li.setAttribute('role', 'option');
       return li;
     }));
+    if (yeni) {
+      const li = el('li', { className: 'yeniUrun', textContent: `+ “${yazi}” olarak ekle`, onclick: e => { e.preventDefault(); girdi.value = yazi; kapat(); taslakYaz(); } });
+      li.setAttribute('role', 'option'); ul.append(li);
+    }
     ul.hidden = false;
   };
   girdi.addEventListener('focus', goster);
@@ -76,7 +81,7 @@ function oneriBagla(girdi, tur, coklu = false, { ara, secince } = {}) {   // ara
       secili = secili < 0 ? (e.key === 'ArrowDown' ? 0 : n - 1) : (secili + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
       [...ul.children].forEach((li, i) => li.setAttribute('aria-selected', i === secili));
       ul.children[secili].scrollIntoView({ block: 'nearest' });
-    } else if (e.key === 'Enter' && secili >= 0) { e.preventDefault(); sec(ul.children[secili].textContent); }
+    } else if (e.key === 'Enter' && secili >= 0) { e.preventDefault(); ul.children[secili].click(); }
     else if (e.key === 'Escape') kapat();
   });
 }
@@ -89,23 +94,28 @@ function satirEkle(ad, s = {}) {
   const model = el('input', { className: 'model', value: s.model, placeholder: 'Model / özellik' });
   const adet = el('input', { className: 'adet', value: s.adet ?? '', placeholder: 'Adet', inputMode: 'numeric' });
   marka.setAttribute('aria-label', 'Marka'); model.setAttribute('aria-label', 'Model veya özellik'); adet.setAttribute('aria-label', 'Adet');
+  const urun = ad === 'diger' && el('input', { className: 'urun', value: s.urun ?? '', placeholder: 'Ürün (ör. Kulaklık)' });
+  if (urun) urun.setAttribute('aria-label', 'Ürün');
   const sil = el('button', { type: 'button', textContent: '✕' });
   sil.setAttribute('aria-label', 'Satırı sil');
-  const satir = el('div', { className: 'satir' }, marka, model, adet, sil);
+  const satir = el('div', { className: 'satir' }, ...(urun ? [urun] : []), marka, model, adet, sil);
   sil.onclick = () => { satir.remove(); taslakYaz(); };
   kutu(ad).querySelector('.ekle').before(satir);
-  oneriBagla(marka, 'marka_' + ad);
+  if (urun) oneriBagla(urun, 'urun', false, { ekle: true });
+  oneriBagla(marka, 'marka_' + ad, false, { ekle: true });
   oneriBagla(model, ad, false, {
+    ekle: true,
     ara: () => modelOnerileri(oneriler[ad], marka.value, ad),
     secince: m => { if (marka.value.trim()) return m; const x = markaAyir(m, ad); marka.value = x.marka; return x.model; },
   });
-  return marka;
+  return urun || marka;
 }
 function modelDoldur(ad, eski, satirlar) {
   const f = kutu(ad);
   f.replaceChildren(f.querySelector('legend'));
   if (eski) f.append(el('label', {}, 'Kayıtlı metin', el('textarea', { className: 'eski', rows: 3, value: eski })));
   f.append(el('button', { type: 'button', className: 'ekle', textContent: '+ Model ekle', onclick: () => satirEkle(ad).focus() }));
+  if (ad === 'diger') f.querySelector('.ekle').textContent = '+ Ürün ekle';
   satirlar.forEach(s => satirEkle(ad, s));
   if (!eski && !satirlar.length) satirEkle(ad);
 }
@@ -114,8 +124,8 @@ function modelOku(ad) {
   return {
     eski: f.querySelector('.eski')?.value ?? '',
     satirlar: [...f.querySelectorAll('.satir')].map(s => ({
-      marka: s.querySelector('.marka').value.trim(), model: s.querySelector('.model').value.trim(), adet: s.querySelector('.adet').value.trim(),
-    })).filter(s => s.marka || s.model || s.adet),
+      ...(ad === 'diger' && { urun: s.querySelector('.urun').value.trim() }), marka: s.querySelector('.marka').value.trim(), model: s.querySelector('.model').value.trim(), adet: s.querySelector('.adet').value.trim(),
+    })).filter(s => s.urun || s.marka || s.model || s.adet),
   };
 }
 
@@ -173,7 +183,7 @@ function hataBul(v) {
   if (v.pc.trim() && !/^\d+$/.test(v.pc.trim())) return ['pc', 'Bilgisayar sayısına yalnızca rakam yazın.'];
   for (const a of MODEL) for (const s of v.model[a].satirlar) {
     const ad = kutu(a).querySelector('legend').textContent;
-    if (!s.marka && !s.model) return [null, `${ad}: adet yazılmış ama marka ve model boş.`];
+    if (!s.urun && !s.marka && !s.model) return [null, `${ad}: adet yazılmış ama ürün boş.`];
     if (s.adet && !/^\d+$/.test(s.adet)) return [null, `${ad}: adede yalnızca rakam yazın.`];
   }
 }
@@ -445,7 +455,7 @@ function raporGoster() {
     ...kart(rTablo('En uzun süredir gidilmeyen kafeler', [['Kafe', 'ad'], ['Son ziyaret', 'tarih']], r.eskiler.map(k => ({ ad: `${k.kafe.trim()} (${k.sehir.trim()})`, tarih: tr(k.tarih), sayi: 0 })), { cubuk: false, not: 'Dönem seçiminden etkilenmez.' })));
   $('#rDonanim').replaceChildren(
     ...kart(rTablo('Ekran kartları', donanim, r.ekran, { not })), ...kart(rTablo('Anakartlar', donanim, r.anakart, { not })), ...kart(rTablo('Monitörler', donanim, r.monitor, { not })),
-    ...kart(rTablo('Klavyeler', donanim, r.klavye, { not })), ...kart(rTablo('Mouselar', donanim, r.mouse, { not })),
+    ...kart(rTablo('Klavyeler', donanim, r.klavye, { not })), ...kart(rTablo('Mouselar', donanim, r.mouse, { not })), ...kart(rTablo('Diğer ürünler', [['Ürün', 'ad'], ['Kafe', 'sayi'], ['Adet', 'adet']], r.diger, { not })),
     ...kart(rTablo('Çalışılan firmalar', [['Firma', 'ad'], ['Kafe', 'sayi']], r.firmalar)));
 }
 // Sütun grafiği: dokununca ayrıntı altta yazar, aynı sayılar tabloda da var

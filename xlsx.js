@@ -3,8 +3,8 @@ export const ALANLAR = ['siraNo','sehir','kafe','yetkili','tarih','telefon','adr
 const BASLIKLAR = ['Sıra No','ŞEHİR','İnternet Cafe','Yetkili İsmi','Ziyaret Tarihi','Telefon Numarası','Adres','Kaç Adet Bilgisayar Var','Mönitör Tipi','Kullandığı Anakart','Kullandığı Ekran Kartı','Kısa Notlar','Hangi Firmalar ile çalışıyor','Mail Adresi'];
 
 // Sona eklenen sütunlar: yeri başlığından bulunur, ilk kullanımda ilk boş sütuna açılır. Mevcut sütunlar kaymaz.
-const EK = { foto: 'Fotoğraflar', klavye: 'Klavye', mouse: 'Mouse' };
-const YAZILAN = [...ALANLAR.slice(1), 'klavye', 'mouse'];
+const EK = { foto: 'Fotoğraflar', klavye: 'Klavye', mouse: 'Mouse', diger: 'Diğer Ürünler' };
+const YAZILAN = [...ALANLAR.slice(1), 'klavye', 'mouse', 'diger'];
 
 const SUTUN = i => String.fromCharCode(65 + i);
 
