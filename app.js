@@ -11,7 +11,7 @@ import { modelEkrani } from './modeller.js';
 import { kapidanGec, kilitle, sifreDegistir, izinKapandi, oturumIzni, defterOku, gelenAc } from './hesap.js';
 import { zarflariGonder, zarflariAl, kutuOzeti, kimin } from './posta.js';
 import { yonetimGoster } from './yonetim.js';
-import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, modelOnerileri, markalariBul, adetFarki, satirlaraAyir, karisikAyir } from './oneri.js';
+import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, modelOnerileri, markalariBul, adetFarki, satirlaraAyir, karisikAyir, telYaz } from './oneri.js';
 
 const $ = s => document.querySelector(s);
 const form = $('#form');
@@ -171,12 +171,16 @@ function yerBagla() {
   });
   for (const [g, l] of [[ilce, () => ilceListesi(il.value)]]) g.addEventListener('change', () => { const t = l().find(x => anahtar(x) === anahtar(g.value)); if (t && t !== g.value) { g.value = t; taslakYaz(); } });   // "izmir" -> "İzmir"
 }
+// Eski kayıttaki telefon ekranda yeni biçimde görünür; yalnız biçim farkı "eski bilgi değişti" sayılmaz, kaydederken yeni biçime çevrilir
+let telHam = { ham: '', gor: '' };
+const telOku = () => { const t = form.elements.telefon.value; return t === telHam.gor ? telHam.ham : t; };
 const formOku = () => ({
-  ...Object.fromEntries(DUZ.map(a => [a, form.elements[a].value])), ...yerOku(),
+  ...Object.fromEntries(DUZ.map(a => [a, form.elements[a].value])), ...yerOku(), telefon: telOku(),
   model: Object.fromEntries(MODEL.map(a => [a, modelOku(a)])),
 });
 function formDoldur(v) {
   DUZ.forEach(a => { form.elements[a].value = v[a] ?? ''; }); yerDoldur(v);
+  telHam = { ham: v.telefon ?? '', gor: telYaz(v.telefon) }; form.elements.telefon.value = telHam.gor;
   MODEL.forEach(a => modelDoldur(a, v.model?.[a]?.eski ?? '', v.model?.[a]?.satirlar ?? []));
   uyumGoster();
 }
@@ -237,7 +241,7 @@ function kayitOlustur(v) {
   const degisen = new Set(acik?.degisen ?? []);
   // Excel'de satırı olan kayıtta ilk hâli sakla: başkası aynı hücreyi değiştirdiyse gönderirken anlaşılır.
   const asilSakla = a => { if (k.siraNo) { k.asil ??= {}; k.asil[a] ??= a === 'tarih' ? acik.tarih || acik.tarihMetin || '' : acik[a] ?? ''; } };
-  for (const a of DUZ) if (!acik || v[a] !== ilk[a]) { asilSakla(a); k[a] = v[a].trim(); degisen.add(a); }
+  for (const a of DUZ) if (!acik || v[a] !== ilk[a] || (a === 'telefon' && telYaz(v[a]) !== v[a])) { asilSakla(a); k[a] = a === 'telefon' ? telYaz(v[a]) : v[a].trim(); degisen.add(a); }
   k.satirlar ??= {};
   for (const a of MODEL) {
     const m = v.model[a];
@@ -264,7 +268,7 @@ function eskiyiEzer(v) {
 }
 // Açık kaydın bilgileriyle bugün tarihli yeni ziyaret başlatır; eski kayıt olduğu gibi kalır
 function yeniZiyareteCevir(v) {
-  const yeni = { ...v, yapan: kisiAdi || v.yapan, tarih: v.tarih && v.tarih !== ilk.tarih ? v.tarih : bugun() };
+  const yeni = { ...v, telefon: telYaz(v.telefon), yapan: kisiAdi || v.yapan, tarih: v.tarih && v.tarih !== ilk.tarih ? v.tarih : bugun() };
   formAc(); formDoldur(yeni); yeniOnaylandi = true;
   taslakYaz(); sayfa('form');
 }
@@ -274,7 +278,7 @@ async function boslariTamamla(k, v) {
   const e = formOku(), dolu = [];
   const adi = a => (form.elements[a].closest('label').firstChild.textContent).trim().replace(' *', '');
   if (v.ilce.trim() && !yerAyir(e).ilce) e.ilce = v.ilce;
-  for (const a of DUZ) if (!['yapan', 'sehir', 'ilce', 'kafe', 'tarih'].includes(a) && v[a].trim() && v[a].trim() !== e[a].trim()) { if (e[a].trim()) dolu.push(adi(a)); else e[a] = v[a]; }
+  for (const a of DUZ) if (!['yapan', 'sehir', 'ilce', 'kafe', 'tarih'].includes(a) && v[a].trim() && v[a].trim() !== e[a].trim() && !(a === 'telefon' && telYaz(v[a]) === telYaz(e[a]))) { if (e[a].trim()) dolu.push(adi(a)); else e[a] = v[a]; }
   for (const a of MODEL) if (v.model[a].satirlar.length) { if (e.model[a].eski || e.model[a].satirlar.length) dolu.push(kutu(a).querySelector('legend').textContent); else e.model[a] = v.model[a]; }
   formDoldur(e); taslakYaz(); sayfa('form');
   await sor('Boş alanlar dolduruldu. Kontrol edip Kaydet’e basın.' + (dolu.length ? `\nZaten dolu olduğu için değiştirilmedi: ${dolu.join(', ')}.` : ''), [['Tamam', '']]);
@@ -518,7 +522,7 @@ function listele() {
   durumGoster();
   const parcalar = $('#ara').value.split(/\s+/).map(anahtar).filter(Boolean);
   const uygun = kayitlar.filter(k => {
-    const m = anahtar([k.kafe, k.sehir, k.ilce, k.yapan, k.yetkili, k.telefon, k.firmalar, trTarih(k)].join(' '));
+    const m = anahtar([k.kafe, k.sehir, k.ilce, k.yapan, k.yetkili, k.telefon, telYaz(k.telefon), '0' + telYaz(k.telefon).replace(/\s/g, ''), k.firmalar, trTarih(k)].join(' '));
     return parcalar.every(p => m.includes(p));
   }).sort(gelisSirasi);
   const yeniSayi = kayitlar.filter(yeniMi).length;
@@ -772,6 +776,7 @@ else korumali(async () => {
   await yenile();
   { const g = await db.ayarOku('gorulen'); if (g) gorulen = new Set(g); else if (kayitlar.length) await gorulenBasla(); }
   yerBagla();
+  form.elements.telefon.addEventListener('change', e => { const t = telYaz(e.target.value); if (t !== e.target.value) { e.target.value = t; taslakYaz(); } });
   form.querySelectorAll('[data-oneri]').forEach(g => oneriBagla(g, g.dataset.oneri, 'coklu' in g.dataset));
   formAc();
   const t = await db.ayarOku('taslak');

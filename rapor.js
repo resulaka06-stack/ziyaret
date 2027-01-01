@@ -1,6 +1,6 @@
 // Rapor hesapları. Kayıtları değiştirmez, internetsiz çalışır.
 import { ILCELER } from './iller.js';
-import { anahtar, ILLER, modelleriAyir, firmalariAyir, guzelEkran, markalariBul, markaAyir, birlestir, satirlaraAyir } from './oneri.js';
+import { anahtar, ILLER, modelleriAyir, firmalariAyir, guzelEkran, markalariBul, markaAyir, birlestir, satirlaraAyir, telYaz } from './oneri.js';
 
 const IL_ANAHTAR = new Map(ILLER.map(i => [anahtar(i), i]));
 function birHarfFarkli(a, b) {                       // "Kastomonu" -> "Kastamonu"
@@ -155,7 +155,7 @@ function ayListesi(m) {
 export function csv(kayitlar) {
   const h = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const s = [['Sıra No', 'Şehir', 'İlçe', 'Kafe', 'Yetkili', 'Ziyaret Tarihi', 'Telefon', 'Adres', 'Bilgisayar', 'Monitör', 'Anakart', 'Ekran Kartı', 'Notlar', 'Firmalar', 'Mail', 'Klavye', 'Mouse', 'Diğer Ürünler', 'Monitör Markası', 'Anakart Markası', 'Ekran Kartı Markası', 'Klavye Markası', 'Mouse Markası', 'Diğer Ürün Markası', 'Ziyareti Yapan']];
-  for (const k of kayitlar) s.push([k.siraNo, yerAyir(k).il, yerAyir(k).ilce, k.kafe, k.yetkili, k.tarih ? k.tarih.split('-').reverse().join('.') : k.tarihMetin, k.telefon, k.adres, k.pc, k.monitor, k.anakart, k.ekran, k.notlar, k.firmalar, k.mail, k.klavye, k.mouse, k.diger, ...['monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger'].map(t => markalariBul(k, t).join(', ')), k.yapan]);
+  for (const k of kayitlar) s.push([k.siraNo, yerAyir(k).il, yerAyir(k).ilce, k.kafe, k.yetkili, k.tarih ? k.tarih.split('-').reverse().join('.') : k.tarihMetin, telYaz(k.telefon), k.adres, k.pc, k.monitor, k.anakart, k.ekran, k.notlar, k.firmalar, k.mail, k.klavye, k.mouse, k.diger, ...['monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger'].map(t => markalariBul(k, t).join(', ')), k.yapan]);
   return '\ufeff' + s.map(r => r.map(h).join(';')).join('\r\n');
 }
 
@@ -188,7 +188,8 @@ export function degisenKafeler(liste) {
 }
 export function karsilastir(ilk, sonra) {
   return KARSILASTIR.map(([alan, ad]) => {
-    const a = String(ilk[alan] ?? '').trim(), b = String(sonra[alan] ?? '').trim(), s = { alan, ad, ilk: a, sonra: b, degisti: anahtar(a) !== anahtar(b), fark: '' };
+    const yaz = x => alan === 'telefon' ? telYaz(x[alan]) : String(x[alan] ?? '').trim();      // yalnız boşluk farkı değişiklik sayılmaz
+    const a = yaz(ilk), b = yaz(sonra), s = { alan, ad, ilk: a, sonra: b, degisti: anahtar(a) !== anahtar(b), fark: '' };
     if (!s.degisti) return s;
     if (!a || !b) { s.fark = a ? 'Sonraki ziyarette yazılmamış' : 'Yeni bilgi'; return s; }
     if (alan === 'pc') { const f = (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0); s.fark = (f > 0 ? '+' : f < 0 ? '−' : '') + Math.abs(f); }

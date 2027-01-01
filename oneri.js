@@ -99,6 +99,18 @@ export function oneriAra(liste, yazi, adet = 12) {
 }
 
 // Excel'de tek hücrede durur: "Asus VG279QM 20 adet"
+/* Telefon: 5063814565, 0506 381 45 65, +90 506... -> "506 381 45 65". İki numara yan yana olabilir.
+   10 haneli Türkiye numarası olarak anlaşılmayan yazı olduğu gibi kalır. */
+export function telYaz(metin) {
+  const m = bosluk(String(metin ?? '')), tek = p => {
+    if (/[^\d\s()+.-]/.test(p)) return null;
+    const r = p.replace(/\D/g, '').replace(/^(?:0090|90(?=\d{10}$)|0)/, '');
+    return /^[2-58]\d{9}$/.test(r) ? r.replace(/^(\d{3})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4') : null;
+  };
+  const biri = tek(m); if (biri) return biri;
+  const p = m.split(/(\s-\s|\s?[,;\/]\s?)/), y = p.map((x, i) => i % 2 ? x : tek(x));
+  return p.length > 1 && y.every(Boolean) ? y.join('') : m;
+}
 export const tamAd = s => [s.urun, s.marka, s.model].filter(Boolean).join(' ');
 export const birlestir = satirlar => satirlar.map(s => s.adet ? `${tamAd(s)} ${s.adet} adet` : tamAd(s)).join(', ');
 
