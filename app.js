@@ -4,7 +4,7 @@ import { gonder, DosyaDegisti } from './senkron.js';
 import * as dbx from './dropbox.js';
 import { kucult } from './foto.js';
 import { ILLER } from './iller.js';
-import { raporla, ilBul, csv, tekrarlar, karsilastir, kafeAnahtari, kafeGrupla, yerAyir, yerAdi, ilceListesi, takip, ziyaretNumaralari } from './rapor.js';
+import { raporla, ilBul, csv, tekrarlar, karsilastir, degisenKafeler, kafeAnahtari, kafeGrupla, yerAyir, yerAdi, ilceListesi, takip, ziyaretNumaralari } from './rapor.js';
 import { konumAl, adresBul, koordinatOku, koordinatYaz } from './konum.js';
 import { fotolariGonder } from './fotosenkron.js';
 import { modelEkrani } from './modeller.js';
@@ -549,6 +549,8 @@ function donem() {
   return { tum: ['', ''], buay: [b.slice(0, 7) + '-01', gun(new Date(Date.UTC(y, a, 0)))], gecenay: [gun(new Date(Date.UTC(y, a - 2, 1))), gun(new Date(Date.UTC(y, a - 1, 0)))],
     buyil: [y + '-01-01', y + '-12-31'], ozel: [$('#rBas').value, $('#rSon').value] }[$('#rDonem').value];
 }
+// Yalnız kâğıtta görünür: liste kısaltılmışsa eksik olduğu belli olsun
+const baskiNotu = (toplam, ilk) => el('p', { className: 'baski', textContent: `Toplam ${toplam.toLocaleString('tr-TR')} satırın ilk ${ilk} tanesi. Hepsi için yazdırmadan önce “Tümünü göster”e basın.` });
 function rTablo(baslik, sutunlar, satirlar, { not = '', ilk = 10, cubuk = true } = {}) {
   if (!satirlar.length) return [];
   const enCok = Math.max(...satirlar.map(s => s.sayi)), hepsi = acikTablo.has(baslik) || satirlar.length <= ilk + 2;
@@ -560,8 +562,10 @@ function rTablo(baslik, sutunlar, satirlar, { not = '', ilk = 10, cubuk = true }
       return td;
     })))));
   return [el('h2', { textContent: baslik }), ...(not ? [el('p', { className: 'rNot', textContent: not })] : []), t,
-    ...(hepsi ? [] : [el('button', { type: 'button', className: 'rDaha', textContent: `Tümünü göster (${satirlar.length})`, onclick: () => { acikTablo.add(baslik); raporGoster(); } })])];
+    ...(hepsi ? [] : [baskiNotu(satirlar.length, ilk), el('button', { type: 'button', className: 'rDaha', textContent: `Tümünü göster (${satirlar.length})`, onclick: () => { acikTablo.add(baslik); raporGoster(); } })])];
 }
+// Her ürün grubunun sabit bir rengi vardır: başlık, sayı ve çubuk aynı rengi taşır (renkler stil.css'te)
+const RENK = [[/^Ekran/, 1], [/^Anakart/, 2], [/^Monitör/, 3], [/^Klavye/, 4], [/^Mouse/, 5], [/^Diğer/, 6], [/firmalar$/, 7], [/^Markalara/, 7], [/^Kafelere/, 1], [/^İllere/, 3], [/^Aylara/, 7], [/^En uzun/, 4]];
 function raporGoster() {
   queueMicrotask(karsiGoster);
   const secili = $('#rIl').value, iller = [...new Set(kayitlar.map(k => ilBul(k.sehir)))].sort((a, b) => a.localeCompare(b, 'tr'));
@@ -579,7 +583,12 @@ function raporGoster() {
   const kutu = (ad, n) => el('div', {}, el('dt', { textContent: ad }), el('dd', { textContent: n.toLocaleString('tr-TR') }));
   const ayrik = [['Marka', 'marka'], ['Model', 'model'], ['Kafe', 'sayi'], ['Adet', 'adet']], ayir = (l, tur) => l.map(x => { const m = markaAyir(x.ad, tur); return { ...x, marka: m.marka || '–', model: m.model || '–' }; });
   const donanim = [['Model', 'ad'], ['Kafe', 'sayi'], ['Adet', 'adet']], not = 'Kafe: kaç kafede var. Adet: yalnızca adedi net yazılmış kayıtların toplamı.';
-  const kart = (parca, genis) => parca.length ? [el('div', { className: 'kart' + (genis ? ' genis' : '') }, ...parca)] : [];
+  const kart = (parca, genis) => {
+    if (!parca.length) return [];
+    const k = el('div', { className: 'kart' + (genis ? ' genis' : '') }, ...parca), r = RENK.find(([d]) => d.test(parca[0].textContent));
+    if (r && parca[0].tagName === 'H2') k.dataset.renk = r[1];
+    return [k];
+  };
   const aySutun = [['Ay', 'ad'], ['İlk', 'ilk'], ['Tekrar', 'tekrar'], ['Toplam', 'sayi']];
   $('#rZiyaret').replaceChildren(
     ...kart([el('dl', { className: 'ozet' }, kutu('ziyaret', r.ziyaret), kutu('farklı kafe', r.kafe), kutu('il', r.il), kutu('bilgisayar', r.pc)),
@@ -640,6 +649,14 @@ function bolumAc(ad) {
 }
 // ---- İlk ve sonraki ziyaretler ----
 let karsiKafe = '', karsiZiyaret = '';
+function degisenListe(liste) {
+  const d = degisenKafeler(liste), ad = 'Donanımı değişen kafeler', hepsi = acikTablo.has(ad) || d.kafeler.length <= 12;
+  return [el('h2', { textContent: ad }), el('p', { textContent: `${d.kafeler.length} kafede değişiklik var, ${d.ayni} kafede yok.` }),
+    ...(d.kafeler.length ? [el('p', { className: 'rNot', textContent: `Kaç kafede değişti: ${d.say.map(([a, n]) => `${a.toLocaleLowerCase('tr')} ${n}`).join(', ')}. İlk ve son ziyaret karşılaştırılır. Ayrıntı için kafeye dokunun.` }),
+      el('ul', { className: 'degisenler' }, ...(hepsi ? d.kafeler : d.kafeler.slice(0, 10)).map(k => el('li', {}, el('button', { type: 'button', onclick: () => { karsiKafe = k.anahtar; karsiZiyaret = ''; karsiGoster(); $('#karsiAyrinti').scrollIntoView({ block: 'start' }); } },
+        el('strong', { textContent: k.ad }), ...k.farklar.map(f => el('span', { textContent: f }))))))] : []),
+    ...(hepsi ? [] : [baskiNotu(d.kafeler.length, 10), el('button', { type: 'button', className: 'rDaha', textContent: `Tümünü göster (${d.kafeler.length})`, onclick: () => { acikTablo.add(ad); karsiGoster(); } })])];
+}
 function karsiGoster() {
   const liste = tekrarlar(kayitlar, $('#rIl').value), kutu = $('#rKarsi');
   const bas = [el('h2', { textContent: 'İlk ve sonraki ziyaretler' })];
@@ -656,8 +673,9 @@ function karsiGoster() {
     el('p', { className: 'rNot', textContent: 'Dönem seçiminden etkilenmez. Kafeler şehir ve ada göre eşleşir; farklı yazılmış adlar ayrı kafe sayılır.' }),
     el('div', { id: 'karsiSecim' }, sec('Kafe', 'kKafe', x.anahtar, liste.map(q => [q.anahtar, `${q.ad}, ${q.ziyaretler.length} ziyaret`]), v => { karsiKafe = v; karsiZiyaret = ''; }),
     ...(z.length > 2 ? [sec('İlk ziyaretle karşılaştırılacak ziyaret', 'kZiyaret', sonraki.id, z.slice(1).map((k, i) => [k.id, `${i + 2}. ziyaret, ${trTarih(k)}`]), v => { karsiZiyaret = v; })] : []))),
+    el('div', { className: 'kart genis', id: 'degisenler' }, ...degisenListe(liste)),
     el('div', { className: 'kart' }, el('h2', { textContent: 'Ziyaretlere göre bilgisayar sayısı' }), ...sutunGrafik(pcVeri, [['sayi', '--g1']], v => `${v.ad}: ${v.sayi} bilgisayar`)),
-    el('div', { className: 'kart' }, el('h2', { textContent: x.ad }),
+    el('div', { className: 'kart', id: 'karsiAyrinti' }, el('h2', { textContent: x.ad }),
     el('p', { textContent: degisen.length ? `${degisen.length} bilgi değişmiş: ${degisen.map(s => s.ad.toLocaleLowerCase('tr')).join(', ')}.` : 'İki ziyaret arasında değişen bilgi yok.' }),
     el('table', { className: 'kTablo' },
       el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: `İlk ziyaret, ${trTarih(z[0])}` }), el('th', { scope: 'col', textContent: `${z.indexOf(sonraki) + 1}. ziyaret, ${trTarih(sonraki)}` }))),
@@ -703,6 +721,7 @@ async function csvIndir() {
 
 function sayfa(ad) {
   for (const s of ['form', 'liste', 'rapor', 'ayar']) $('#s-' + s).hidden = s !== ad;
+  document.documentElement.dataset.ekran = ad;      // rapor ekranı siyah zeminlidir
   document.querySelectorAll('nav button').forEach(b => b.dataset.sayfa === ad ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#baslik').textContent = ad === 'form' ? (acik ? 'Kaydı düzenle' : 'Yeni ziyaret') : { liste: 'Kayıtlar', rapor: 'Rapor', ayar: 'Ayarlar' }[ad];
   if (ad === 'ayar') modelGoster?.();

@@ -173,6 +173,19 @@ export function tekrarlar(kayitlar, il = '') {
     return { anahtar: a, ad: `${l.at(-1).kafe.trim()} (${yerAdi(l.at(-1))})`, ziyaretler: l };
   }).sort((x, y) => x.ad.localeCompare(y.ad, 'tr'));
 }
+// Birden fazla gidilen kafelerden ilk ve son ziyaret arasında donanımı değişenler; yetkili, not gibi bilgiler sayılmaz
+const DONANIM = ['pc', 'ekran', 'anakart', 'monitor', 'klavye', 'mouse', 'diger'], YALNIZ_ADET = 'Adet ya da yazım değişmiş';
+export function degisenKafeler(liste) {
+  const kafeler = [], say = new Map();
+  for (const x of liste) {
+    const f = karsilastir(x.ziyaretler[0], x.ziyaretler.at(-1)).filter(s => s.degisti && DONANIM.includes(s.alan));
+    if (!f.length) continue;
+    for (const s of f) say.set(s.ad, (say.get(s.ad) ?? 0) + 1);
+    const adet = f.filter(s => s.fark === YALNIZ_ADET).map(s => s.ad.toLocaleLowerCase('tr'));
+    kafeler.push({ anahtar: x.anahtar, ad: x.ad, farklar: [...f.filter(s => s.fark !== YALNIZ_ADET).map(s => s.alan === 'pc' && s.ilk && s.sonra ? `Bilgisayar: ${s.ilk} → ${s.sonra}` : `${s.ad}: ${s.fark}`), ...(adet.length ? [`Adedi ya da yazımı değişen: ${adet.join(', ')}`] : [])] });
+  }
+  return { kafeler, say: [...say].sort((a, b) => b[1] - a[1]), ayni: liste.length - kafeler.length };
+}
 export function karsilastir(ilk, sonra) {
   return KARSILASTIR.map(([alan, ad]) => {
     const a = String(ilk[alan] ?? '').trim(), b = String(sonra[alan] ?? '').trim(), s = { alan, ad, ilk: a, sonra: b, degisti: anahtar(a) !== anahtar(b), fark: '' };
@@ -181,7 +194,7 @@ export function karsilastir(ilk, sonra) {
     if (alan === 'pc') { const f = (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0); s.fark = (f > 0 ? '+' : f < 0 ? '−' : '') + Math.abs(f); }
     else if (sade[alan]) {
       const x = modeller(ilk, alan), y = modeller(sonra, alan), ekli = [...y].filter(([q]) => !x.has(q)).map(([, o]) => o.ad), giden = [...x].filter(([q]) => !y.has(q)).map(([, o]) => o.ad);
-      s.fark = [ekli.length && 'Yeni: ' + ekli.join(', '), giden.length && 'Artık yazılmamış: ' + giden.join(', ')].filter(Boolean).join('. ') || 'Adet ya da yazım değişmiş';
+      s.fark = ekli.length && giden.length ? `${giden.join(', ')} → ${ekli.join(', ')}` : ekli.length ? 'Yeni: ' + ekli.join(', ') : giden.length ? 'Artık yazılmamış: ' + giden.join(', ') : YALNIZ_ADET;
     } else s.fark = 'Değişmiş';
     return s;
   });
