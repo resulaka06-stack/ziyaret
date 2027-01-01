@@ -667,14 +667,18 @@ function karsiGoster() {
   const sonraki = z.slice(1).find(k => k.id === karsiZiyaret) ?? z.at(-1);
   const sec = (ad, id, deger, secenekler, degis) => { const s = el('select', { id, onchange: e => { degis(e.target.value); karsiGoster(); $('#' + id).focus(); } }, ...secenekler.map(([v, m]) => el('option', { value: v, textContent: m }))); s.value = deger; return el('label', {}, ad, s); };
   const satirlar = karsilastir(z[0], sonraki), degisen = satirlar.filter(s => s.degisti);
-  const pcVeri = z.map((k, i) => ({ sayi: pc(k), kisa: `${i + 1}.`, ad: `${i + 1}. ziyaret, ${trTarih(k)}` })).slice(-12);
+  const pcVeri = z.map((k, i) => ({ sayi: pc(k), yok: !String(k.pc ?? '').trim(), kisa: z.length > 4 ? `${i + 1}.` : `${i + 1}. ziyaret\n${trTarih(k)}`, ad: `${i + 1}. ziyaret, ${trTarih(k)}` })).slice(-12);
+  const pcIlk = pc(z[0]), pcSon = pc(z.at(-1)), pcFark = pcSon - pcIlk;
+  const pcSonuc = !pcIlk || !pcSon ? 'İlk veya son ziyarette bilgisayar sayısı yazılmamış, karşılaştırılamıyor.' : !pcFark ? `Bilgisayar sayısı değişmedi: ${pcSon}.` : `${Math.abs(pcFark)} bilgisayar ${pcFark > 0 ? 'arttı' : 'azaldı'}: ${pcIlk} → ${pcSon}.`;
   kutu.replaceChildren(el('div', { className: 'kart genis' }, ...bas,
     el('p', { textContent: `${liste.length} kafeye birden fazla gidildi. Bu kafelerde bilgisayar sayısı ilk ziyarette ${a.toLocaleString('tr-TR')}, son ziyarette ${b.toLocaleString('tr-TR')}.` }),
     el('p', { className: 'rNot', textContent: 'Dönem seçiminden etkilenmez. Kafeler şehir ve ada göre eşleşir; farklı yazılmış adlar ayrı kafe sayılır.' }),
     el('div', { id: 'karsiSecim' }, sec('Kafe', 'kKafe', x.anahtar, liste.map(q => [q.anahtar, `${q.ad}, ${q.ziyaretler.length} ziyaret`]), v => { karsiKafe = v; karsiZiyaret = ''; }),
     ...(z.length > 2 ? [sec('İlk ziyaretle karşılaştırılacak ziyaret', 'kZiyaret', sonraki.id, z.slice(1).map((k, i) => [k.id, `${i + 2}. ziyaret, ${trTarih(k)}`]), v => { karsiZiyaret = v; })] : []))),
     el('div', { className: 'kart genis', id: 'degisenler' }, ...degisenListe(liste)),
-    el('div', { className: 'kart' }, el('h2', { textContent: 'Ziyaretlere göre bilgisayar sayısı' }), ...sutunGrafik(pcVeri, [['sayi', '--g1']], v => `${v.ad}: ${v.sayi} bilgisayar`)),
+    el('div', { className: 'kart', id: 'pcGrafik' }, el('h2', { textContent: 'Kafedeki bilgisayar sayısı' }), el('p', { className: 'rNot', textContent: x.ad }), el('p', { className: 'pcSonuc', textContent: pcSonuc }),
+      el('p', { className: 'rNot', textContent: 'Her sütun bir ziyarettir. Üstündeki sayı, o gün kafede kaç bilgisayar olduğunu gösterir.' + (z.length > 4 ? ' Tarih için sütuna dokunun.' : '') }),
+      ...sutunGrafik(pcVeri, [['sayi', '--g1']], v => v.yok ? `${v.ad}: bilgisayar sayısı yazılmamış` : `${v.ad}: ${v.sayi} bilgisayar`)),
     el('div', { className: 'kart', id: 'karsiAyrinti' }, el('h2', { textContent: x.ad }),
     el('p', { textContent: degisen.length ? `${degisen.length} bilgi değişmiş: ${degisen.map(s => s.ad.toLocaleLowerCase('tr')).join(', ')}.` : 'İki ziyaret arasında değişen bilgi yok.' }),
     el('table', { className: 'kTablo' },

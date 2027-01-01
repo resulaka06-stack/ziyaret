@@ -1,5 +1,5 @@
 // Güncelleme koruması. Sayfa açılırken yeni sürüm devreye girerse eski ekranla yeni kod karışmasın diye baştan yükler.
-window.SURUM = '51';
+window.SURUM = '52';
 // Deneme adresinden ana ekrana eklenen simge yine denemeyi açsın
 if (new URLSearchParams(location.search).has('deneme')) {
   document.querySelector('link[rel=manifest]').href = 'manifest-deneme.webmanifest';
