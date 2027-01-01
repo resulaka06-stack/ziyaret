@@ -68,6 +68,7 @@ export async function zarflariAl(o, kullanicilar) {
         await db.fotoYaz({ id: `${ad}.${b.id}`, kayitId: `${ad}.${b.kayitId}`, veri: veri.buffer, eklenme: +b.eklenme || Date.now(), durum: 'bekliyor', denendi: true });
       } else {
         const k = kayitTemizle(ad, dosya, JSON.parse(utf8Oku.decode(u)));
+        k.yapan = metin(kisi.gorunen); if (!k.yalniz.includes('yapan')) k.yalniz.push('yapan');      // ad telefondan değil, yöneticinin listesinden alınır
         kayitlar.push(k); zarf.set(k, d.yol);
       }
     } catch (e) { if (e instanceof dbx.DosyaYok) continue; if (e.agHatasi) throw e; console.warn(d.yol, e); reddedilen.push(`${ad}: ${e.message}`); }

@@ -14,11 +14,12 @@ import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, mod
 
 const $ = s => document.querySelector(s);
 const form = $('#form');
-const DUZ = ['sehir', 'kafe', 'tarih', 'yetkili', 'telefon', 'adres', 'pc', 'firmalar', 'mail', 'notlar'];
+const DUZ = ['yapan', 'sehir', 'kafe', 'tarih', 'yetkili', 'telefon', 'adres', 'pc', 'firmalar', 'mail', 'notlar'];
 const MODEL = ['monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger'];
 const DURUM = { excel: "Excel'de", bekliyor: 'Bekliyor', gonderildi: 'Gönderildi', hata: 'Hata' };
 
 let modelGoster;
+let kisiAdi = '';                     // yeni ziyarete kendiliğinden yazılan ad soyad
 let kayitlar = [], liste = HAZIR_LISTE, oneriler, acik = null, ilk = {}, fotolar = [], formKimlik = null, seritli = true;
 
 const el = (ad, oz = {}, ...cocuk) => { const e = Object.assign(document.createElement(ad), oz); e.append(...cocuk); return e; };
@@ -166,7 +167,7 @@ function kayittanForm(k) {
 function formAc(k = null, yeniKimlik = kimlik()) {
   acik = k; formKimlik = k?.id ?? yeniKimlik; yeniOnaylandi = false; eskiyeFoto = null; eksikAcik = false;
   $('#yeniZiyaret').hidden = !eskiMi(k); $('#konumBilgi').textContent = '';
-  formDoldur(k ? kayittanForm(k) : { tarih: bugun() });
+  formDoldur(k ? { ...kayittanForm(k), ...(!yonetici && !k.yapan && { yapan: kisiAdi }) } : { tarih: bugun(), yapan: kisiAdi });
   ilk = formOku();
   $('#sil').hidden = !(k && k.kaynak === 'yeni' && k.durum === 'bekliyor' && !k.zarf);
   $('#vazgec').textContent = k ? 'Vazgeç' : 'Temizle';
@@ -194,6 +195,7 @@ function taslakYaz() {
 const taslakSil = () => db.ayarYaz('taslak', null);
 
 function hataBul(v) {
+  if (!acik && !v.yapan.trim()) return ['yapan', 'Ziyareti yapanın adını soyadını yazın.'];
   if (!v.sehir.trim()) return ['sehir', 'Şehir yazın.'];
   if (!v.kafe.trim()) return ['kafe', 'Kafe adını yazın.'];
   if (!v.tarih && !acik?.tarihMetin) return ['tarih', 'Ziyaret tarihini seçin.'];
@@ -237,7 +239,7 @@ function eskiyiEzer(v) {
 }
 // Açık kaydın bilgileriyle bugün tarihli yeni ziyaret başlatır; eski kayıt olduğu gibi kalır
 function yeniZiyareteCevir(v) {
-  const yeni = { ...v, tarih: v.tarih && v.tarih !== ilk.tarih ? v.tarih : bugun() };
+  const yeni = { ...v, yapan: kisiAdi || v.yapan, tarih: v.tarih && v.tarih !== ilk.tarih ? v.tarih : bugun() };
   formAc(); formDoldur(yeni); yeniOnaylandi = true;
   taslakYaz(); sayfa('form');
 }
@@ -246,7 +248,7 @@ async function boslariTamamla(k, v) {
   formAc(kayitlar.find(x => x.id === k.id));
   const e = formOku(), dolu = [];
   const adi = a => (form.elements[a].closest('label').firstChild.textContent).trim().replace(' *', '');
-  for (const a of DUZ) if (!['sehir', 'kafe', 'tarih'].includes(a) && v[a].trim() && v[a].trim() !== e[a].trim()) { if (e[a].trim()) dolu.push(adi(a)); else e[a] = v[a]; }
+  for (const a of DUZ) if (!['yapan', 'sehir', 'kafe', 'tarih'].includes(a) && v[a].trim() && v[a].trim() !== e[a].trim()) { if (e[a].trim()) dolu.push(adi(a)); else e[a] = v[a]; }
   for (const a of MODEL) if (v.model[a].satirlar.length) { if (e.model[a].eski || e.model[a].satirlar.length) dolu.push(kutu(a).querySelector('legend').textContent); else e.model[a] = v.model[a]; }
   formDoldur(e); taslakYaz(); sayfa('form');
   await sor('Boş alanlar dolduruldu. Kontrol edip Kaydet’e basın.' + (dolu.length ? `\nZaten dolu olduğu için değiştirilmedi: ${dolu.join(', ')}.` : ''), [['Tamam', '']]);
@@ -309,6 +311,7 @@ async function kaydet() {
   }
   const k = kayitOlustur(v);
   await db.kayitYaz(k);
+  if (yonetici && !acik) { kisiAdi = k.yapan; await db.ayarYaz('yapan', kisiAdi); }      // yönetici adını bir kez yazar
   await taslakSil();
   navigator.storage?.persist?.();
   await yenile();
@@ -450,6 +453,7 @@ async function senkronIs() {
     }
     await yenile();
   }
+  await gorulenBasla();
   dosyaYok = false;
   senkronYazi = 'Son eşitleme: ' + saat();
   const a = await dbx.alanBilgisi().catch(() => null);
@@ -472,20 +476,29 @@ async function cakismaCoz(k) {
 }
 
 // ---- Liste ----
+/* En yeni gelen en üstte: önce henüz Excel'e yazılmamışlar, sonra uygulamadan gelenler (Sıra No geliş sırasıdır), en sonda Excel'in eski kayıtları. */
+const gelis = k => k.kaynak !== 'yeni' ? [0, 0] : k.siraNo ? [1, +k.siraNo] : [2, k.olusturma ?? k.guncelleme ?? 0];
+function gelisSirasi(a, b) { const x = gelis(a), y = gelis(b); return y[0] - x[0] || y[1] - x[1]; }      // eşitlikte tarih sırası korunur
+// Yöneticinin henüz açmadığı kullanıcı kayıtları "Yeni" görünür. null: bu cihazda ilk kullanım, var olanlar görülmüş sayılır
+let gorulen = null;
+const yeniMi = k => yonetici && !!gorulen && !!kimin(k.id) && !gorulen.has(k.id);
+const gorulenYaz = () => db.ayarYaz('gorulen', [...gorulen]);
+async function gorulenBasla() { if (yonetici && !gorulen) { gorulen = new Set(kayitlar.filter(k => kimin(k.id)).map(k => k.id)); await gorulenYaz(); } }
 function listele() {
   durumGoster();
   const parcalar = $('#ara').value.split(/\s+/).map(anahtar).filter(Boolean);
   const uygun = kayitlar.filter(k => {
-    const m = anahtar([k.kafe, k.sehir, k.yetkili, k.telefon, k.firmalar, trTarih(k)].join(' '));
+    const m = anahtar([k.kafe, k.sehir, k.yapan, k.yetkili, k.telefon, k.firmalar, trTarih(k)].join(' '));
     return parcalar.every(p => m.includes(p));
-  });
-  $('#sayac').textContent = kayitlar.length ? `${uygun.length} kayıt` : yonetici ? 'Henüz kayıt yok. Eski kayıtları Ayarlar’dan Excel dosyasını seçerek alabilirsiniz.' : 'Henüz kayıt yok. Burada yalnızca bu telefonda eklediğiniz kayıtlar görünür.';
+  }).sort(gelisSirasi);
+  const yeniSayi = kayitlar.filter(yeniMi).length;
+  $('#sayac').textContent = kayitlar.length ? `${uygun.length} kayıt` + (yeniSayi ? `, ${yeniSayi} yeni` : '') : yonetici ? 'Henüz kayıt yok. Eski kayıtları Ayarlar’dan Excel dosyasını seçerek alabilirsiniz.' : 'Henüz kayıt yok. Burada yalnızca bu telefonda eklediğiniz kayıtlar görünür.';
   const fotoBekler = new Set(bekleyenFoto().map(f => f.kayitId));
-  const yazi = k => (k.durum === 'gonderildi' || k.durum === 'excel') && fotoBekler.has(k.id) ? ['bekliyor', 'Fotoğraf bekliyor'] : [k.durum, DURUM[k.durum]];
+  const yazi = k => yeniMi(k) && k.durum === 'gonderildi' ? ['yeni', 'Yeni'] : (k.durum === 'gonderildi' || k.durum === 'excel') && fotoBekler.has(k.id) ? ['bekliyor', 'Fotoğraf bekliyor'] : [k.durum, DURUM[k.durum]];
   const no = ziyaretNumaralari(kayitlar);
   $('#liste').replaceChildren(...uygun.map(k => el('li', {}, el('button', { type: 'button', onclick: () => korumali(duzenle)(k) },
     el('strong', { textContent: k.kafe.trim() }), el('span', { className: 'durum ' + yazi(k)[0], textContent: yazi(k)[1] }),
-    el('span', { className: 'alt', textContent: k.sehir.trim() + (no.get(k.id) > 1 ? `, ${no.get(k.id)}. ziyaret` : '') + (yonetici && kimin(k.id) ? `, kaydeden: ${kimin(k.id)}` : '') }), el('span', { className: 'alt', textContent: trTarih(k) })))));
+    el('span', { className: 'alt', textContent: k.sehir.trim() + (no.get(k.id) > 1 ? `, ${no.get(k.id)}. ziyaret` : '') + (yonetici && (k.yapan || kimin(k.id)) ? `, ziyareti yapan: ${k.yapan || kimin(k.id)}` : '') }), el('span', { className: 'alt', textContent: trTarih(k) })))));
 }
 const formFotolari = () => fotolar.filter(f => f.kayitId === formKimlik).sort((a, b) => a.eklenme - b.eklenme);
 const doluMu = () => (!acik && formFotolari().length > 0) || JSON.stringify(formOku()) !== JSON.stringify(ilk);
@@ -494,6 +507,7 @@ async function duzenle(k) {
   if (k.durum === 'hata' && !await cakismaCoz(k)) return;
   if (doluMu() && await sor('Formda kaydedilmemiş bilgiler var. Silinsin mi?', [['Forma dön', ''], ['Sil ve kaydı aç', 'sil', 'tehlike']]) !== 'sil') return sayfa('form');
   if (!acik) { await db.fotoSahibi(formKimlik, null); await yenile(); }
+  if (yeniMi(k)) { gorulen.add(k.id); await gorulenYaz(); }
   await taslakSil(); formAc(k); sayfa('form');
 }
 
@@ -700,14 +714,17 @@ else korumali(async () => {
     const d = [...e.target.files]; e.target.value = '';
     if (d.length) await fotoEkle(d);
   });
+  kisiAdi = yonetici ? await db.ayarOku('yapan') ?? oturum.gorunen ?? '' : oturum.gorunen ?? oturum.ad;
+  form.elements.yapan.readOnly = !yonetici;
   await yenile();
+  { const g = await db.ayarOku('gorulen'); if (g) gorulen = new Set(g); else if (kayitlar.length) await gorulenBasla(); }
   form.querySelectorAll('[data-oneri]').forEach(g => oneriBagla(g, g.dataset.oneri, 'coklu' in g.dataset));
   formAc();
   const t = await db.ayarOku('taslak');
   const tk = t?.id ? kayitlar.find(k => k.id === t.id) : null;
   if (t && (!t.id || tk)) {
     formAc(tk, t.kimlik);
-    formDoldur(t.v); yeniOnaylandi = !!t.onay; sayfa('form');
+    formDoldur({ ...t.v, yapan: t.v.yapan ?? form.elements.yapan.value }); yeniOnaylandi = !!t.onay; sayfa('form');
     if (doluMu()) bildir('Yarım kalan form geri getirildi.');
   }
   modelGoster = modelEkrani(() => ({ liste, oneriler }), async yeni => { await db.ayarYaz('liste', yeni); liste = yeni; await yenile(); });

@@ -127,15 +127,15 @@ function ayListesi(m) {
 
 export function csv(kayitlar) {
   const h = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  const s = [['Sıra No', 'Şehir', 'Kafe', 'Yetkili', 'Ziyaret Tarihi', 'Telefon', 'Adres', 'Bilgisayar', 'Monitör', 'Anakart', 'Ekran Kartı', 'Notlar', 'Firmalar', 'Mail', 'Klavye', 'Mouse', 'Diğer Ürünler', 'Monitör Markası', 'Anakart Markası', 'Ekran Kartı Markası', 'Klavye Markası', 'Mouse Markası', 'Diğer Ürün Markası']];
-  for (const k of kayitlar) s.push([k.siraNo, k.sehir, k.kafe, k.yetkili, k.tarih ? k.tarih.split('-').reverse().join('.') : k.tarihMetin, k.telefon, k.adres, k.pc, k.monitor, k.anakart, k.ekran, k.notlar, k.firmalar, k.mail, k.klavye, k.mouse, k.diger, ...['monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger'].map(t => markalariBul(k, t).join(', '))]);
+  const s = [['Sıra No', 'Şehir', 'Kafe', 'Yetkili', 'Ziyaret Tarihi', 'Telefon', 'Adres', 'Bilgisayar', 'Monitör', 'Anakart', 'Ekran Kartı', 'Notlar', 'Firmalar', 'Mail', 'Klavye', 'Mouse', 'Diğer Ürünler', 'Monitör Markası', 'Anakart Markası', 'Ekran Kartı Markası', 'Klavye Markası', 'Mouse Markası', 'Diğer Ürün Markası', 'Ziyareti Yapan']];
+  for (const k of kayitlar) s.push([k.siraNo, k.sehir, k.kafe, k.yetkili, k.tarih ? k.tarih.split('-').reverse().join('.') : k.tarihMetin, k.telefon, k.adres, k.pc, k.monitor, k.anakart, k.ekran, k.notlar, k.firmalar, k.mail, k.klavye, k.mouse, k.diger, ...['monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger'].map(t => markalariBul(k, t).join(', ')), k.yapan]);
   return '\ufeff' + s.map(r => r.map(h).join(';')).join('\r\n');
 }
 
 // ---- İlk ziyaret ile sonrakileri karşılaştırma ----
 const siraTarihi = k => k.tarih || (String(k.tarihMetin ?? '').match(/(\d{1,2})\D+(\d{1,2})\D+(\d{4})/)?.slice(1).reverse().map(x => x.padStart(2, '0')).join('-') ?? '');
 const ziyaretSirasi = (x, y) => siraTarihi(x).localeCompare(siraTarihi(y)) || (+x.siraNo || 1e9) - (+y.siraNo || 1e9) || (x.guncelleme ?? 0) - (y.guncelleme ?? 0);
-export const KARSILASTIR = [['pc', 'Bilgisayar'], ['ekran', 'Ekran kartı'], ['anakart', 'Anakart'], ['monitor', 'Monitör'], ['klavye', 'Klavye'], ['mouse', 'Mouse'], ['diger', 'Diğer ürünler'], ['firmalar', 'Firmalar'], ['yetkili', 'Yetkili'], ['telefon', 'Telefon'], ['adres', 'Adres'], ['mail', 'Mail'], ['notlar', 'Notlar']];
+export const KARSILASTIR = [['pc', 'Bilgisayar'], ['ekran', 'Ekran kartı'], ['anakart', 'Anakart'], ['monitor', 'Monitör'], ['klavye', 'Klavye'], ['mouse', 'Mouse'], ['diger', 'Diğer ürünler'], ['firmalar', 'Firmalar'], ['yetkili', 'Yetkili'], ['telefon', 'Telefon'], ['adres', 'Adres'], ['mail', 'Mail'], ['notlar', 'Notlar'], ['yapan', 'Ziyareti yapan']];
 
 // Birden fazla ziyaret edilen kafeler; ziyaretler eskiden yeniye sıralı
 export function tekrarlar(kayitlar, il = '') {

@@ -60,7 +60,7 @@ export const zarfGitti = (id, guncelleme) => islem('kayitlar', 'readwrite', d =>
 export async function hepsiniSil() { for (const d of ['kayitlar', 'fotolar', 'ayarlar']) await islem(d, 'readwrite', x => x.clear()); }
 
 const bekliyorMu = k => k.durum === 'bekliyor' || k.durum === 'hata';
-export const ALAN = ['sehir', 'kafe', 'yetkili', 'tarih', 'telefon', 'adres', 'pc', 'monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger', 'monitorMarka', 'anakartMarka', 'ekranMarka', 'klavyeMarka', 'mouseMarka', 'digerMarka', 'notlar', 'firmalar', 'mail'];
+export const ALAN = ['sehir', 'kafe', 'yetkili', 'tarih', 'telefon', 'adres', 'pc', 'monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger', 'monitorMarka', 'anakartMarka', 'ekranMarka', 'klavyeMarka', 'mouseMarka', 'digerMarka', 'notlar', 'firmalar', 'mail', 'yapan'];
 
 /* Gönderme sonuçlarını işler ve cihazı Excel'in güncel hâline getirir (tek işlem).
    Cihazda bekleyen değişikliklere dokunmaz. gonderilen: gönderilen kayıtların o anki hâli. */

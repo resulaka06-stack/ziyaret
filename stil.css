@@ -106,3 +106,5 @@ label.dugme:focus-within{outline:3px solid var(--ana);outline-offset:1px}
 .kisiSec{display:grid;gap:8px;margin:12px 0}
 #mListe{list-style:none;margin:0 0 12px;padding:0}#mListe li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;padding:6px 0;border-bottom:1px solid var(--cizgi)}#mListe li div{min-width:0;overflow-wrap:anywhere}#mListe small{display:block;color:var(--soluk)}
 .kisiSec button{text-align:left}
+input[readonly]{background:transparent;color:var(--soluk)}
+#liste .durum.yeni{background:var(--ana);color:var(--anaYazi);padding:1px 10px;border-radius:999px;font-weight:600}
