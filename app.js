@@ -8,7 +8,7 @@ import { konumAl, adresBul, koordinatOku, koordinatYaz } from './konum.js';
 import { fotolariGonder } from './fotosenkron.js';
 import { modelEkrani } from './modeller.js';
 import { kapidanGec, kilitle, sifreDegistir, izinKapandi, oturumIzni, defterOku, gelenAc } from './hesap.js';
-import { zarflariGonder, zarflariAl, kimin } from './posta.js';
+import { zarflariGonder, zarflariAl, kutuOzeti, kimin } from './posta.js';
 import { yonetimGoster } from './yonetim.js';
 import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, modelOnerileri, markalariBul, adetFarki, satirlaraAyir, karisikAyir } from './oneri.js';
 
@@ -370,10 +370,21 @@ let bagli = false, dosyaYok = false, senkronYazi = '', surer = null, tekrar = fa
 const bekleyenFoto = () => { const s = new Set(kayitlar.map(k => k.id)); return fotolar.filter(f => f.durum === 'bekliyor' && s.has(f.kayitId)); };
 function durumGoster() {
   const n = kayitlar.filter(k => k.durum === 'bekliyor' || k.durum === 'hata').length, fn = bekleyenFoto().length;
-  $('#senkronDurum').textContent = surer ? 'Gönderiliyor…' : [n ? `${n} kayıt bekliyor.` : '', fn ? `${fn} fotoğraf bekliyor.` : '', bagli ? senkronYazi + postaNotu : 'Dropbox bağlı değil (Ayarlar).'].filter(Boolean).join(' ');
-  $('#gonder').hidden = !bagli; $('#gonder').disabled = !!surer;
+  $('#senkronDurum').textContent = surer ? (yonetici ? 'Yenileniyor…' : 'Gönderiliyor…') : [n ? `${n} kayıt bekliyor.` : '', fn ? `${fn} fotoğraf bekliyor.` : '', bagli ? senkronYazi + postaNotu : 'Dropbox bağlı değil (Ayarlar).'].filter(Boolean).join(' ');
+  $('#gonder').textContent = yonetici && !n && !fn ? 'Yenile' : 'Şimdi gönder'; $('#gonder').hidden = !bagli; $('#gonder').disabled = !!surer;
   $('#dbxDurum').textContent = bagli ? 'Bağlı. ' + senkronYazi : 'Bağlı değil. Kayıtlar yalnızca bu cihazda durur.';
   $('#baglan').hidden = bagli || !$('#kodKutu').hidden; $('#cikis').hidden = !bagli; $('#ilk').hidden = !(bagli && dosyaYok); $('#yerelExcel').hidden = bagli || !yonetici;
+}
+/* Yönetici ekranı açıkken yeni gelenlere bakar. Önce yalnızca küçük bir özet alınır; değişmişse eşitleme yapılır.
+   Doldurulmakta olan form varken beklenir. */
+let sonOzet = null, bakiyor = false;
+async function yeniVarMi() {
+  if (!yonetici || !bagli || surer || bakiyor || dosyaYok || document.hidden || !navigator.onLine || (!$('#s-form').hidden && doluMu())) return;
+  bakiyor = true;
+  try {
+    const ozet = (await dbx.fotoDepo.bilgi(dbx.EXCEL)).rev + '|' + (dbx.gelenVar() ? await kutuOzeti() : '');
+    if (ozet !== sonOzet && !surer) { sonOzet = ozet; await senkronla(); }
+  } catch (e) { console.warn(e); } finally { bakiyor = false; }
 }
 function senkronla() {
   if (surer) { tekrar = true; return surer; }
@@ -406,6 +417,7 @@ async function postayiIsle() {
     const s = await gonder(dbx.excelDepo, p.kayitlar);
     await db.exceldenYenile(await excelOku(s.buf));
     await p.bitir(s.sonuclar);
+    const gelen = s.sonuclar.filter(x => x.durum === 'tamam').length; if (gelen) bildir(`${gelen} kullanıcı kaydı geldi.`);
     s.sonuclar.forEach((x, i) => { if (x.durum !== 'tamam') p.reddedilen.push(`${kimin(p.kayitlar[i].id)}: ${x.mesaj ?? 'kayıt yazılamadı'}`); });
   }
   postaNotu = p.reddedilen.length ? `. ${p.reddedilen.length} kullanıcı dosyası alınamadı (${[...new Set(p.reddedilen)].slice(0, 3).join('; ')})` : '';
@@ -648,7 +660,7 @@ function sayfa(ad) {
   document.querySelectorAll('nav button').forEach(b => b.dataset.sayfa === ad ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#baslik').textContent = ad === 'form' ? (acik ? 'Kaydı düzenle' : 'Yeni ziyaret') : { liste: 'Kayıtlar', rapor: 'Rapor', ayar: 'Ayarlar' }[ad];
   if (ad === 'ayar') modelGoster?.();
-  if (ad === 'liste') listele();
+  if (ad === 'liste') { listele(); yeniVarMi(); }
   if (ad === 'rapor') raporGoster();
   if (ad === 'ayar' && yonetici) yonetimGoster(oturum, { sor, bildir });
   scrollTo(0, 0);
@@ -803,6 +815,7 @@ else korumali(async () => {
     await ilkYukle(await y.arrayBuffer());
   };
   addEventListener('online', () => senkronla());
+  setInterval(yeniVarMi, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) senkronla(); });
   addEventListener('online', agGoster); addEventListener('offline', agGoster); agGoster();
   if (db.DENEME) document.title = 'DENEME - Kafe Ziyaret';

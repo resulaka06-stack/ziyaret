@@ -34,6 +34,9 @@ export async function zarflariGonder(o) {
   }
 }
 
+// Gelen kutusunun kısa özeti: değiştiyse yeni kayıt vardır
+export const kutuOzeti = async () => (await dbx.gelenDepo.agac(GELEN.slice(0, -1))).map(d => d.yol + d.zaman).sort().join('|');
+
 const metin = v => typeof v === 'string' ? v.slice(0, 5000) : '';
 // Zarfın içeriğine güvenilmez: yalnızca bilinen alanlar, beklenen biçimde alınır
 function kayitTemizle(ad, dosya, n) {
