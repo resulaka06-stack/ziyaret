@@ -1,4 +1,5 @@
 // Rapor hesapları. Kayıtları değiştirmez, internetsiz çalışır.
+import { ILCELER } from './iller.js';
 import { anahtar, ILLER, modelleriAyir, firmalariAyir, guzelEkran, markalariBul, markaAyir, birlestir, satirlaraAyir } from './oneri.js';
 
 const IL_ANAHTAR = new Map(ILLER.map(i => [anahtar(i), i]));
@@ -15,7 +16,33 @@ export function ilBul(sehir) {
   for (const x of p) if (x.length >= 7) for (const [a, il] of IL_ANAHTAR) if (a.length >= 7 && birHarfFarkli(x, a)) return il;
   return String(sehir).replace(/\s+/g, ' ').trim() || 'Belirtilmemiş';
 }
-export const kafeAnahtari = k => anahtar(k.sehir) + '|' + anahtar(k.kafe);
+/* Aynı kafe kimi kayıtta "Samsun", kiminde "Samsun / Bafra" ya da "Bafra Samsun" yazılmış olabilir. O ilde bu adla tek ilçe
+   geçiyorsa hepsi aynı kafedir; iki ayrı ilçe varsa ayrı kafelerdir. kafeGrupla kayıtlar değişince çağrılır. */
+const ilceBul = (sehir, il) => { const i = anahtar(il), p = String(sehir).split(/[\s\\/,-]+/).map(anahtar).filter(Boolean), n = p.findIndex(x => x === i || (x.length >= 7 && i.length >= 7 && birHarfFarkli(x, i))); return n < 0 ? '' : p.filter((_, j) => j !== n).join(''); };
+// Excel'deki tek hücreyi formdaki iki kutuya ayırır: "Safranbolu\Karabük" -> Karabük, Safranbolu. Tanınmayan metin kaybolmaz.
+export const ilceListesi = il => ILCELER[ilBul(il)]?.split(',') ?? [];
+export function sehirAyir(sehir) {
+  const il = ilBul(sehir), ham = String(sehir ?? '').trim();
+  if (!ILCELER[il]) return { il: ham, ilce: '' };
+  const c = ilceBul(ham, il), tam = ilceListesi(il).find(x => anahtar(x) === c);
+  if (tam || !c) return { il, ilce: tam ?? '' };
+  const p = ham.split(/[\s\\/,-]+/).filter(Boolean), i = anahtar(il), n = p.findIndex(x => { const a = anahtar(x); return a === i || (a.length >= 7 && i.length >= 7 && birHarfFarkli(a, i)); });
+  return { il, ilce: p.filter((_, j) => j !== n).join(' ') };
+}
+export function yerAyir(k) {
+  if (!k.ilce?.trim()) return sehirAyir(k.sehir ?? '');
+  const il = ilBul(k.sehir); return { il: ILCELER[il] ? il : String(k.sehir).trim(), ilce: k.ilce.trim() };
+}
+export const yerAdi = k => { if (!k.ilce?.trim()) return k.sehir.trim(); const y = yerAyir(k); return `${y.il} / ${y.ilce}`; };
+let ilceler = new Map();
+export function kafeGrupla(kayitlar) {
+  ilceler = new Map();
+  for (const k of kayitlar) { const il = ilBul(k.sehir), c = anahtar(yerAyir(k).ilce), a = anahtar(il) + '|' + anahtar(k.kafe); if (c) (ilceler.get(a) ?? ilceler.set(a, new Set()).get(a)).add(c); }
+}
+export function kafeAnahtari(k) {
+  const il = ilBul(k.sehir), c = anahtar(yerAyir(k).ilce), a = anahtar(il) + '|' + anahtar(k.kafe), s = ilceler.get(a);
+  return (s?.size ?? 0) > 1 || (c && s?.size === 1 && !s.has(c)) ? a + '|' + c : a;
+}
 
 // Marka farkını birleştirir: "Asus RTX 3060 Ti" ve "MSI RTX3060TI" -> "RTX 3060 Ti"
 const CIP = /(RTX|GTX|RX|GT) \d{3,4}(?: (?:Ti|Super|XT))?/;
@@ -95,7 +122,7 @@ export function raporla(kayitlar, { bas = '', son = '', il = '' } = {}) {
   for (const k of secilen) { const i = ilBul(k.sehir); (iller.get(i) ?? iller.set(i, []).get(i)).push(k); 
     if (k.tarih) { const a = k.tarih.slice(0, 7), o = aylar.get(a) ?? { ilk: 0, tekrar: 0 }; o[no.get(k.id) > 1 ? 'tekrar' : 'ilk']++; aylar.set(a, o); } }
   const kafeSay = new Map();
-  for (const k of [...secilen].sort(ziyaretSirasi)) { const a = kafeAnahtari(k), o = kafeSay.get(a) ?? { sayi: 0 }; kafeSay.set(a, { ad: `${k.kafe.trim()} (${k.sehir.trim()})`, sayi: o.sayi + 1, son: k.tarih || o.son || '' }); }
+  for (const k of [...secilen].sort(ziyaretSirasi)) { const a = kafeAnahtari(k), o = kafeSay.get(a) ?? { sayi: 0 }; kafeSay.set(a, { ad: `${k.kafe.trim()} (${yerAdi(k)})`, sayi: o.sayi + 1, son: k.tarih || o.son || '' }); }
   for (const k of kafeler) for (const f of new Map(firmalariAyir(k.firmalar).map(f => [anahtar(f), f])).entries()) { const o = firma.get(f[0]) ?? { ad: f[1], sayi: 0 }; o.sayi++; firma.set(f[0], o); }
   const sirala = l => l.sort((a, b) => b.sayi - a.sayi || a.ad.localeCompare(b.ad, 'tr'));
   const donanim = tur => {
@@ -127,8 +154,8 @@ function ayListesi(m) {
 
 export function csv(kayitlar) {
   const h = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  const s = [['Sıra No', 'Şehir', 'Kafe', 'Yetkili', 'Ziyaret Tarihi', 'Telefon', 'Adres', 'Bilgisayar', 'Monitör', 'Anakart', 'Ekran Kartı', 'Notlar', 'Firmalar', 'Mail', 'Klavye', 'Mouse', 'Diğer Ürünler', 'Monitör Markası', 'Anakart Markası', 'Ekran Kartı Markası', 'Klavye Markası', 'Mouse Markası', 'Diğer Ürün Markası', 'Ziyareti Yapan']];
-  for (const k of kayitlar) s.push([k.siraNo, k.sehir, k.kafe, k.yetkili, k.tarih ? k.tarih.split('-').reverse().join('.') : k.tarihMetin, k.telefon, k.adres, k.pc, k.monitor, k.anakart, k.ekran, k.notlar, k.firmalar, k.mail, k.klavye, k.mouse, k.diger, ...['monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger'].map(t => markalariBul(k, t).join(', ')), k.yapan]);
+  const s = [['Sıra No', 'Şehir', 'İlçe', 'Kafe', 'Yetkili', 'Ziyaret Tarihi', 'Telefon', 'Adres', 'Bilgisayar', 'Monitör', 'Anakart', 'Ekran Kartı', 'Notlar', 'Firmalar', 'Mail', 'Klavye', 'Mouse', 'Diğer Ürünler', 'Monitör Markası', 'Anakart Markası', 'Ekran Kartı Markası', 'Klavye Markası', 'Mouse Markası', 'Diğer Ürün Markası', 'Ziyareti Yapan']];
+  for (const k of kayitlar) s.push([k.siraNo, yerAyir(k).il, yerAyir(k).ilce, k.kafe, k.yetkili, k.tarih ? k.tarih.split('-').reverse().join('.') : k.tarihMetin, k.telefon, k.adres, k.pc, k.monitor, k.anakart, k.ekran, k.notlar, k.firmalar, k.mail, k.klavye, k.mouse, k.diger, ...['monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger'].map(t => markalariBul(k, t).join(', ')), k.yapan]);
   return '\ufeff' + s.map(r => r.map(h).join(';')).join('\r\n');
 }
 
@@ -143,7 +170,7 @@ export function tekrarlar(kayitlar, il = '') {
   for (const k of kayitlar) if (!il || ilBul(k.sehir) === il) { const a = kafeAnahtari(k); (m.get(a) ?? m.set(a, []).get(a)).push(k); }
   return [...m].filter(([, l]) => l.length > 1).map(([a, l]) => {
     l.sort(ziyaretSirasi);
-    return { anahtar: a, ad: `${l.at(-1).kafe.trim()} (${l.at(-1).sehir.trim()})`, ziyaretler: l };
+    return { anahtar: a, ad: `${l.at(-1).kafe.trim()} (${yerAdi(l.at(-1))})`, ziyaretler: l };
   }).sort((x, y) => x.ad.localeCompare(y.ad, 'tr'));
 }
 export function karsilastir(ilk, sonra) {

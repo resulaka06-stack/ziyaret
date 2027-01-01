@@ -26,8 +26,9 @@
       <div class="kart"><h2>Ziyaret</h2>
         <div class="izgara">
           <label class="genis">Ziyareti yapan (ad soyad) *<input name="yapan" maxlength="60" autocomplete="off" autocapitalize="words"></label>
-          <label>Şehir *<input name="sehir" data-oneri="sehir" enterkeyhint="next"></label>
-          <label>Kafe adı *<input name="kafe" enterkeyhint="next"></label>
+          <label>İl *<input name="sehir" autocomplete="off" enterkeyhint="next"></label>
+          <label>İlçe<input name="ilce" autocomplete="off" enterkeyhint="next" placeholder="Önce il seçin"></label>
+          <label class="genis">Kafe adı *<input name="kafe" enterkeyhint="next"></label>
           <p id="ayniKafe" class="uyari genis" role="status" hidden></p>
           <div class="genis">
             <label>Adres<textarea name="adres" rows="2"></textarea></label>
@@ -107,7 +108,7 @@
       </div>
     </div>
     <div class="kart" id="kullaniciKart" data-admin hidden><h2>Kullanıcılar</h2><div id="kullanicilar"></div></div>
-    <div class="kart"><h2>Uygulama sürümü</h2><p>Sürüm <span id="surum">42</span></p><div class="dugmeler"><button id="guncelle" type="button">Güncellemeyi denetle</button></div><p id="guncelBilgi" class="rNot" role="status"></p></div>
+    <div class="kart"><h2>Uygulama sürümü</h2><p>Sürüm <span id="surum">47</span></p><div class="dugmeler"><button id="guncelle" type="button">Güncellemeyi denetle</button></div><p id="guncelBilgi" class="rNot" role="status"></p></div>
     <div class="kart" data-admin><h2>Dropbox</h2>
     <p id="dbxDurum" role="status"></p>
     <p id="alan" hidden></p>

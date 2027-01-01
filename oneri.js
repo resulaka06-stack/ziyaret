@@ -1,4 +1,5 @@
 import { KATALOG } from './katalog.js';
+import { ILLER } from './iller.js';
 // Yazım farklarını birleştiren öneri mantığı. Kayıtlardaki metinleri değiştirmez.
 export const anahtar = s => String(s ?? '').replace(/[ıİ]/g, 'i').toLowerCase()
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
@@ -32,7 +33,7 @@ export function modelleriAyir(metin, tur) {
 export const firmalariAyir = m => String(m ?? '').split(/[\\/,;\n]|\s-\s|\sve\s/).map(bosluk)
   .filter(p => p.length >= 2 && p.split(' ').length <= 3 && !/\.$|internet|ikinci el|al[ıi]yor|yap[ıi]yor|bak[ıi]yor|al[ıi]m/i.test(p));
 
-export const ILLER = 'Adana,Adıyaman,Afyonkarahisar,Ağrı,Aksaray,Amasya,Ankara,Antalya,Ardahan,Artvin,Aydın,Balıkesir,Bartın,Batman,Bayburt,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,Diyarbakır,Düzce,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Iğdır,Isparta,İstanbul,İzmir,Kahramanmaraş,Karabük,Karaman,Kars,Kastamonu,Kayseri,Kırıkkale,Kırklareli,Kırşehir,Kilis,Kocaeli,Konya,Kütahya,Malatya,Manisa,Mardin,Mersin,Muğla,Muş,Nevşehir,Niğde,Ordu,Osmaniye,Rize,Sakarya,Samsun,Siirt,Sinop,Sivas,Şanlıurfa,Şırnak,Tekirdağ,Tokat,Trabzon,Tunceli,Uşak,Van,Yalova,Yozgat,Zonguldak'.split(',');
+export { ILLER };
 
 export const HAZIR_LISTE = {
   monitor: ['Asus VG279QM', 'Asus VG259QM', 'Asus XG27VQ', 'AOC 27 240Hz', 'AOC 24 165Hz', 'BenQ 27 240Hz', 'Samsung 27 240Hz'],
@@ -79,7 +80,6 @@ export function onerileriKur(kayitlar, liste) {
     if (ad === 'diger') return (k.satirlar?.diger ?? []).map(s => tamAd({ ...s, urun: '' })).filter(Boolean);
     return k.satirlar?.[ad]?.map(tamAd) ?? modelleriAyir(k[ad], ad); }
   function modelOneri() { return {
-    sehir: topla(ILLER, kayitlar.map(k => bosluk(k.sehir))),
     monitor: topla(liste.monitor, kayitlar.flatMap(k => modeller(k, 'monitor'))),
     anakart: topla(liste.anakart, kayitlar.flatMap(k => modeller(k, 'anakart'))),
     ekran: topla(liste.ekran.map(guzelEkran), kayitlar.flatMap(k => modeller(k, 'ekran')).map(guzelEkran)),

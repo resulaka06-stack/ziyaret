@@ -4,8 +4,8 @@ const BASLIKLAR = ['Sıra No','ŞEHİR','İnternet Cafe','Yetkili İsmi','Ziyare
 
 // Sona eklenen sütunlar: yeri başlığından bulunur, ilk kullanımda ilk boş sütuna açılır. Mevcut sütunlar kaymaz.
 const EK = { foto: 'Fotoğraflar', klavye: 'Klavye', mouse: 'Mouse', diger: 'Diğer Ürünler',
-  monitorMarka: 'Monitör Markası', anakartMarka: 'Anakart Markası', ekranMarka: 'Ekran Kartı Markası', klavyeMarka: 'Klavye Markası', mouseMarka: 'Mouse Markası', digerMarka: 'Diğer Ürün Markası', yapan: 'Ziyareti Yapan' };
-const YAZILAN = [...ALANLAR.slice(1), 'klavye', 'mouse', 'diger', 'monitorMarka', 'anakartMarka', 'ekranMarka', 'klavyeMarka', 'mouseMarka', 'digerMarka', 'yapan'];
+  monitorMarka: 'Monitör Markası', anakartMarka: 'Anakart Markası', ekranMarka: 'Ekran Kartı Markası', klavyeMarka: 'Klavye Markası', mouseMarka: 'Mouse Markası', digerMarka: 'Diğer Ürün Markası', yapan: 'Ziyareti Yapan', ilce: 'İlçe' };
+const YAZILAN = [...ALANLAR.slice(1), 'klavye', 'mouse', 'diger', 'monitorMarka', 'anakartMarka', 'ekranMarka', 'klavyeMarka', 'mouseMarka', 'digerMarka', 'yapan', 'ilce'];
 
 const SUTUN = i => String.fromCharCode(65 + i);
 
