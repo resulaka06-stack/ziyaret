@@ -6,7 +6,11 @@ import { kucult } from './foto.js';
 import { raporla, ilBul, csv, tekrarlar, karsilastir, kafeAnahtari, takip, ziyaretNumaralari } from './rapor.js';
 import { konumAl, adresBul, koordinatOku, koordinatYaz } from './konum.js';
 import { fotolariGonder } from './fotosenkron.js';
-import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, modelOnerileri, markalariBul, adetFarki } from './oneri.js';
+import { modelEkrani } from './modeller.js';
+import { kapidanGec, kilitle, sifreDegistir, izinKapandi, oturumIzni, defterOku, gelenAc } from './hesap.js';
+import { zarflariGonder, zarflariAl, kimin } from './posta.js';
+import { yonetimGoster } from './yonetim.js';
+import { anahtar, onerileriKur, oneriAra, birlestir, HAZIR_LISTE, markaAyir, modelOnerileri, markalariBul, adetFarki, satirlaraAyir, karisikAyir } from './oneri.js';
 
 const $ = s => document.querySelector(s);
 const form = $('#form');
@@ -14,6 +18,7 @@ const DUZ = ['sehir', 'kafe', 'tarih', 'yetkili', 'telefon', 'adres', 'pc', 'fir
 const MODEL = ['monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger'];
 const DURUM = { excel: "Excel'de", bekliyor: 'Bekliyor', gonderildi: 'Gönderildi', hata: 'Hata' };
 
+let modelGoster;
 let kayitlar = [], liste = HAZIR_LISTE, oneriler, acik = null, ilk = {}, fotolar = [], formKimlik = null, seritli = true;
 
 const el = (ad, oz = {}, ...cocuk) => { const e = Object.assign(document.createElement(ad), oz); e.append(...cocuk); return e; };
@@ -113,7 +118,17 @@ function satirEkle(ad, s = {}) {
 function modelDoldur(ad, eski, satirlar) {
   const f = kutu(ad);
   f.replaceChildren(f.querySelector('legend'));
-  if (eski) f.append(el('label', {}, 'Kayıtlı metin', el('textarea', { className: 'eski', rows: 3, value: eski })));
+  if (eski) {
+    f.append(el('label', {}, 'Kayıtlı metin', el('textarea', { className: 'eski', rows: 3, value: eski })));
+    if (karisikAyir(eski, ad).satirlar.length) f.append(el('button', { type: 'button', className: 'ayir', textContent: 'Marka ve modele ayır', onclick: () => {
+      const metin = f.querySelector('.eski').value, onceki = modelOku(ad).satirlar, { satirlar: s, kalan } = karisikAyir(metin, ad);
+      modelDoldur(ad, '', [...s, ...onceki]);
+      const y = kalan.length ? `\nYerleştirilemeyen: ${kalan.join(', ')}. Bunları siz ekleyin.` : '';
+      f.querySelector('legend').after(el('div', { className: 'uyari ayrildi' }, el('p', { textContent: 'Kontrol edin; yanlış veya eksik olanı düzeltin. Eski metin: ' + metin.trim() + y }),
+        el('button', { type: 'button', textContent: 'Eski metne dön', onclick: () => { modelDoldur(ad, metin, onceki); taslakYaz(); uyumGoster(); } })));
+      taslakYaz(); uyumGoster();
+    } }));
+  }
   f.append(el('button', { type: 'button', className: 'ekle', textContent: '+ Model ekle', onclick: () => satirEkle(ad).focus() }));
   if (ad === 'diger') f.querySelector('.ekle').textContent = '+ Ürün ekle';
   satirlar.forEach(s => satirEkle(ad, s));
@@ -143,16 +158,17 @@ function kayittanForm(k) {
   const model = {};
   for (const a of MODEL) {
     const s = k.satirlar?.[a];
-    model[a] = s && birlestir(s) === k[a] ? { eski: '', satirlar: s } : { eski: k[a], satirlar: [] };
+    const ayri = s && birlestir(s) === k[a] ? s : satirlaraAyir(k[a], a, k[a + 'Marka']);   // başka cihazdan veya Excel'den gelmişse metinden ayrılır
+    model[a] = ayri ? { eski: '', satirlar: ayri } : { eski: k[a] ?? '', satirlar: [] };
   }
   return { ...k, model };
 }
 function formAc(k = null, yeniKimlik = kimlik()) {
-  acik = k; formKimlik = k?.id ?? yeniKimlik; yeniOnaylandi = false; eskiyeFoto = null;
+  acik = k; formKimlik = k?.id ?? yeniKimlik; yeniOnaylandi = false; eskiyeFoto = null; eksikAcik = false;
   $('#yeniZiyaret').hidden = !eskiMi(k); $('#konumBilgi').textContent = '';
   formDoldur(k ? kayittanForm(k) : { tarih: bugun() });
   ilk = formOku();
-  $('#sil').hidden = !(k && k.kaynak === 'yeni' && k.durum === 'bekliyor');
+  $('#sil').hidden = !(k && k.kaynak === 'yeni' && k.durum === 'bekliyor' && !k.zarf);
   $('#vazgec').textContent = k ? 'Vazgeç' : 'Temizle';
   $('#eskiTarih').hidden = !k?.tarihMetin || !!k.tarih;
   if (k?.tarihMetin) $('#eskiTarih').textContent = `Excel'deki tarih metin olarak yazılmış: "${k.tarihMetin}". Seçmezseniz olduğu gibi kalır.`;
@@ -238,12 +254,25 @@ async function boslariTamamla(k, v) {
 // Bilgisayar sayısı ile donanım adedi uyuşmazsa uyarır; kaydetmeyi engellemez. "Diğer ürünler" her makinede olmayabilir, bakılmaz.
 const uyumsuzlar = v => MODEL.filter(a => a !== 'diger').map(a => ({ a, f: adetFarki(v.pc, v.model[a]) })).filter(x => x.f)
   .map(({ a, f }) => ({ a, metin: `${kutu(a).querySelector('legend').textContent}: ${f.toplam} adet girilmiş, bilgisayar sayısı ${f.pc}. ${Math.abs(f.fark)} ${f.fark > 0 ? 'fazla' : 'eksik'}.` }));
-function uyumGoster() {
-  const u = new Map(uyumsuzlar(formOku()).map(x => [x.a, x.metin]));
+// Yazılmamış bilgisayar sayısı, donanım ve adetler. Kaydederken sorulur; "Düzelteyim" denince yerinde de gösterilir.
+let eksikAcik = false;
+const baslik = a => kutu(a).querySelector('legend').textContent;
+function eksikler(v) {
+  const e = parseInt(v.pc, 10) ? [] : [{ a: 'pc', metin: 'Bilgisayar sayısı yazılmamış.' }];
   for (const a of MODEL) {
-    let p = kutu(a).querySelector('.uyumsuz');
+    const { eski, satirlar } = v.model[a], n = satirlar.filter(s => !parseInt(s.adet, 10)).length;
+    if (n) e.push({ a, metin: `${baslik(a)}: ${satirlar.length > 1 ? `${n} ürünün ` : ''}adedi yazılmamış.` });
+    else if (a !== 'diger' && !satirlar.length && !eski.trim()) e.push({ a, bos: true, metin: `${baslik(a)}: bilgi yazılmamış.` });
+  }
+  return e;
+}
+const uyariYeri = a => a === 'pc' ? form.elements.pc.closest('label') : kutu(a);
+function uyumGoster() {
+  const v = formOku(), u = new Map([...(eksikAcik ? eksikler(v) : []), ...uyumsuzlar(v)].map(x => [x.a, x.metin]));
+  for (const a of ['pc', ...MODEL]) {
+    let p = uyariYeri(a).querySelector('.uyumsuz');
     if (!u.has(a)) { p?.remove(); continue; }
-    if (!p) { p = el('p', { className: 'uyari uyumsuz' }); p.setAttribute('role', 'status'); kutu(a).append(p); }
+    if (!p) { p = el('p', { className: 'uyari uyumsuz' }); p.setAttribute('role', 'status'); uyariYeri(a).append(p); }
     if (p.textContent !== u.get(a)) p.textContent = u.get(a);
   }
 }
@@ -254,10 +283,14 @@ async function kaydet() {
   $('#formHata').hidden = !h;
   if (h) { $('#formHata').textContent = h[1]; if (h[0]) form.elements[h[0]].focus(); return; }
   if (acik && JSON.stringify(v) === JSON.stringify(ilk)) { await taslakSil(); formAc(); sayfa('liste'); senkronla(); return bildir('Değişiklik yok.'); }
-  const uyumsuz = uyumsuzlar(v).filter(x => !acik || v.pc !== ilk.pc || JSON.stringify(v.model[x.a]) !== JSON.stringify(ilk.model[x.a]));   // dokunulmayan eski farkı yeniden sorma
-  if (uyumsuz.length && await sor('Donanım adetleri bilgisayar sayısıyla uyuşmuyor:\n\n' + uyumsuz.map(x => x.metin).join('\n'),
-    [['Düzelteyim', '', 'ana'], ['Doğru, böyle kaydet', 'kaydet']]) !== 'kaydet') {
-    uyumGoster(); kutu(uyumsuz[0].a).scrollIntoView({ block: 'center' }); return;
+  const dokunuldu = a => JSON.stringify(v.model[a]) !== JSON.stringify(ilk.model[a]), pcDegisti = v.pc !== ilk.pc;
+  const uyumsuz = uyumsuzlar(v).filter(x => !acik || pcDegisti || dokunuldu(x.a));   // dokunulmayan eski farkı yeniden sorma
+  const eksik = eksikler(v).filter(x => !acik || (x.a === 'pc' ? pcDegisti || MODEL.some(dokunuldu) : dokunuldu(x.a)));
+  const bos = eksik.filter(x => x.bos).map(x => baslik(x.a));
+  const sorun = [...(eksik.length ? ['Eksik bilgi var:\n' + [...eksik.filter(x => !x.bos).map(x => x.metin), ...(bos.length ? [`Hiç bilgi yazılmamış: ${bos.join(', ')}.`] : [])].join('\n')] : []),
+    ...(uyumsuz.length ? ['Donanım adetleri bilgisayar sayısıyla uyuşmuyor:\n' + uyumsuz.map(x => x.metin).join('\n')] : [])];
+  if (sorun.length && await sor(sorun.join('\n\n'), [['Düzelteyim', '', 'ana'], [uyumsuz.length ? 'Doğru, böyle kaydet' : 'Böyle kaydet', 'kaydet']]) !== 'kaydet') {
+    eksikAcik = true; uyumGoster(); uyariYeri((eksik[0] ?? uyumsuz[0]).a).scrollIntoView({ block: 'center' }); return;
   }
   if (acik && eskiyiEzer(v)) {
     const c = await sor(`Bu kayıt ${trTarih(acik)} tarihli ziyarete ait. Değiştirdikleriniz nasıl kaydedilsin?`,
@@ -332,14 +365,15 @@ async function fotoEkle(dosyalar) {
 }
 
 // ---- Dropbox ----
+let oturum = null, yonetici = false, postaNotu = '';
 let bagli = false, dosyaYok = false, senkronYazi = '', surer = null, tekrar = false;
 const bekleyenFoto = () => { const s = new Set(kayitlar.map(k => k.id)); return fotolar.filter(f => f.durum === 'bekliyor' && s.has(f.kayitId)); };
 function durumGoster() {
   const n = kayitlar.filter(k => k.durum === 'bekliyor' || k.durum === 'hata').length, fn = bekleyenFoto().length;
-  $('#senkronDurum').textContent = surer ? 'Gönderiliyor…' : [n ? `${n} kayıt bekliyor.` : '', fn ? `${fn} fotoğraf bekliyor.` : '', bagli ? senkronYazi : 'Dropbox bağlı değil (Ayarlar).'].filter(Boolean).join(' ');
+  $('#senkronDurum').textContent = surer ? 'Gönderiliyor…' : [n ? `${n} kayıt bekliyor.` : '', fn ? `${fn} fotoğraf bekliyor.` : '', bagli ? senkronYazi + postaNotu : 'Dropbox bağlı değil (Ayarlar).'].filter(Boolean).join(' ');
   $('#gonder').hidden = !bagli; $('#gonder').disabled = !!surer;
   $('#dbxDurum').textContent = bagli ? 'Bağlı. ' + senkronYazi : 'Bağlı değil. Kayıtlar yalnızca bu cihazda durur.';
-  $('#baglan').hidden = bagli || !$('#kodKutu').hidden; $('#cikis').hidden = !bagli; $('#ilk').hidden = !(bagli && dosyaYok); $('#yerelExcel').hidden = bagli;
+  $('#baglan').hidden = bagli || !$('#kodKutu').hidden; $('#cikis').hidden = !bagli; $('#ilk').hidden = !(bagli && dosyaYok); $('#yerelExcel').hidden = bagli || !yonetici;
 }
 function senkronla() {
   if (surer) { tekrar = true; return surer; }
@@ -348,7 +382,7 @@ function senkronla() {
     .catch(e => {
       console.warn(e);
       dosyaYok = e instanceof dbx.DosyaYok;
-      if (e instanceof dbx.GirisGerekli) bagli = false;
+      if (e instanceof dbx.GirisGerekli) { bagli = false; if (e.kesin && !yonetici) izinKapandi().then(k => k && sor('Gönderme izniniz kapatılmış. Kayıtlarınız bu telefonda duruyor. Yöneticiye başvurun.', [['Tamam', '']]).then(() => location.reload())); }
       senkronYazi = navigator.onLine && !(e instanceof TypeError) ? e.message : 'İnternet yok, bağlantı gelince gönderilecek.';
     })
     .finally(async () => {
@@ -361,7 +395,29 @@ function senkronla() {
   durumGoster();
   return surer;
 }
+const saat = () => new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+// Kullanıcıların zarflarını Excel'e işler. Zarf ancak Excel'e yazıldıktan sonra kaldırılır.
+async function postayiIsle() {
+  if (!oturum.takimGizli) return;
+  const liste = (await defterOku(oturum)).liste;
+  if (!await gelenAc(oturum)) { postaNotu = liste.length ? '. Gelen kutusu bağlı değil: Ayarlar, Kullanıcılar bölümünden bağlayın' : ''; return; }
+  const p = await zarflariAl(oturum, liste);
+  if (p.kayitlar.length) {
+    const s = await gonder(dbx.excelDepo, p.kayitlar);
+    await db.exceldenYenile(await excelOku(s.buf));
+    await p.bitir(s.sonuclar);
+    s.sonuclar.forEach((x, i) => { if (x.durum !== 'tamam') p.reddedilen.push(`${kimin(p.kayitlar[i].id)}: ${x.mesaj ?? 'kayıt yazılamadı'}`); });
+  }
+  postaNotu = p.reddedilen.length ? `. ${p.reddedilen.length} kullanıcı dosyası alınamadı (${[...new Set(p.reddedilen)].slice(0, 3).join('; ')})` : '';
+}
 async function senkronIs() {
+  if (!yonetici) {
+    await dbx.izinDene();                 // gönderilecek bir şey olmasa da hesap kapatıldıysa anlaşılsın
+    try { await zarflariGonder(oturum); } finally { await yenile(); }
+    senkronYazi = 'Son gönderme: ' + saat();
+    return;
+  }
+  await postayiIsle();
   const giden = (await db.tumKayitlar()).filter(k => k.durum === 'bekliyor' || k.durum === 'hata');
   const { sonuclar, buf } = await gonder(dbx.excelDepo, giden);
   await db.exceldenYenile(await excelOku(buf), giden, sonuclar);
@@ -381,7 +437,7 @@ async function senkronIs() {
     await yenile();
   }
   dosyaYok = false;
-  senkronYazi = 'Son eşitleme: ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  senkronYazi = 'Son eşitleme: ' + saat();
   const a = await dbx.alanBilgisi().catch(() => null);
   if (a?.toplam) {
     const oran = a.dolu / a.toplam, gb = x => (x / 2 ** 30).toFixed(2).replace('.', ',');
@@ -409,13 +465,13 @@ function listele() {
     const m = anahtar([k.kafe, k.sehir, k.yetkili, k.telefon, k.firmalar, trTarih(k)].join(' '));
     return parcalar.every(p => m.includes(p));
   });
-  $('#sayac').textContent = kayitlar.length ? `${uygun.length} kayıt` : 'Henüz kayıt yok. Eski kayıtları Ayarlar’dan Excel dosyasını seçerek alabilirsiniz.';
+  $('#sayac').textContent = kayitlar.length ? `${uygun.length} kayıt` : yonetici ? 'Henüz kayıt yok. Eski kayıtları Ayarlar’dan Excel dosyasını seçerek alabilirsiniz.' : 'Henüz kayıt yok. Burada yalnızca bu telefonda eklediğiniz kayıtlar görünür.';
   const fotoBekler = new Set(bekleyenFoto().map(f => f.kayitId));
   const yazi = k => (k.durum === 'gonderildi' || k.durum === 'excel') && fotoBekler.has(k.id) ? ['bekliyor', 'Fotoğraf bekliyor'] : [k.durum, DURUM[k.durum]];
   const no = ziyaretNumaralari(kayitlar);
   $('#liste').replaceChildren(...uygun.map(k => el('li', {}, el('button', { type: 'button', onclick: () => korumali(duzenle)(k) },
     el('strong', { textContent: k.kafe.trim() }), el('span', { className: 'durum ' + yazi(k)[0], textContent: yazi(k)[1] }),
-    el('span', { className: 'alt', textContent: k.sehir.trim() + (no.get(k.id) > 1 ? `, ${no.get(k.id)}. ziyaret` : '') }), el('span', { className: 'alt', textContent: trTarih(k) })))));
+    el('span', { className: 'alt', textContent: k.sehir.trim() + (no.get(k.id) > 1 ? `, ${no.get(k.id)}. ziyaret` : '') + (yonetici && kimin(k.id) ? `, kaydeden: ${kimin(k.id)}` : '') }), el('span', { className: 'alt', textContent: trTarih(k) })))));
 }
 const formFotolari = () => fotolar.filter(f => f.kayitId === formKimlik).sort((a, b) => a.eklenme - b.eklenme);
 const doluMu = () => (!acik && formFotolari().length > 0) || JSON.stringify(formOku()) !== JSON.stringify(ilk);
@@ -439,10 +495,10 @@ function rTablo(baslik, sutunlar, satirlar, { not = '', ilk = 10, cubuk = true }
   if (!satirlar.length) return [];
   const enCok = Math.max(...satirlar.map(s => s.sayi)), hepsi = acikTablo.has(baslik) || satirlar.length <= ilk + 2;
   const sayi = v => typeof v === 'number' ? v.toLocaleString('tr-TR') : v ?? '–';
-  const t = el('table', { className: 'rTablo' }, el('thead', {}, el('tr', {}, ...sutunlar.map(([b]) => { const th = el('th', { textContent: b }); th.scope = 'col'; return th; }))),
+  const t = el('table', { className: 'rTablo' + (sutunlar[1][1] === 'model' ? ' ayrik' : '') }, el('thead', {}, el('tr', {}, ...sutunlar.map(([b]) => { const th = el('th', { textContent: b }); th.scope = 'col'; return th; }))),
     el('tbody', {}, ...(hepsi ? satirlar : satirlar.slice(0, ilk)).map(s => el('tr', {}, ...sutunlar.map(([, a], i) => {
       const td = el('td', {}, String(sayi(s[a])));
-      if (!i && cubuk) { const c = el('span', { className: 'cubuk' }); c.style.width = s.sayi / enCok * 100 + '%'; td.append(c); }
+      if (cubuk && i === (sutunlar[1][1] === 'model' ? 1 : 0)) { const c = el('span', { className: 'cubuk' }); c.style.width = s.sayi / enCok * 100 + '%'; td.append(c); }
       return td;
     })))));
   return [el('h2', { textContent: baslik }), ...(not ? [el('p', { className: 'rNot', textContent: not })] : []), t,
@@ -463,6 +519,7 @@ function raporGoster() {
     $('#rZiyaret').replaceChildren(bos()); return $('#rDonanim').replaceChildren(bos());
   }
   const kutu = (ad, n) => el('div', {}, el('dt', { textContent: ad }), el('dd', { textContent: n.toLocaleString('tr-TR') }));
+  const ayrik = [['Marka', 'marka'], ['Model', 'model'], ['Kafe', 'sayi'], ['Adet', 'adet']], ayir = (l, tur) => l.map(x => { const m = markaAyir(x.ad, tur); return { ...x, marka: m.marka || '–', model: m.model || '–' }; });
   const donanim = [['Model', 'ad'], ['Kafe', 'sayi'], ['Adet', 'adet']], not = 'Kafe: kaç kafede var. Adet: yalnızca adedi net yazılmış kayıtların toplamı.';
   const kart = (parca, genis) => parca.length ? [el('div', { className: 'kart' + (genis ? ' genis' : '') }, ...parca)] : [];
   const aySutun = [['Ay', 'ad'], ['İlk', 'ilk'], ['Tekrar', 'tekrar'], ['Toplam', 'sayi']];
@@ -479,9 +536,9 @@ function raporGoster() {
     ...kart(rTablo('Markalara göre', [['Marka', 'ad'], ['Kafe', 'sayi'], ['Hangi ürünler', 'gruplar']], r.tumMarkalar, { not: 'Kafe: markanın herhangi bir ürününün bulunduğu kafe sayısı.' }), true),
     ...markaTablo('Ekran kartı', 'ekran'), ...kart(rTablo('Ekran kartları', donanim, r.ekran, { not })),
     ...markaTablo('Anakart', 'anakart'), ...kart(rTablo('Anakartlar', donanim, r.anakart, { not })),
-    ...markaTablo('Monitör', 'monitor'), ...kart(rTablo('Monitörler', donanim, r.monitor, { not })),
-    ...markaTablo('Klavye', 'klavye'), ...kart(rTablo('Klavyeler', donanim, r.klavye, { not })),
-    ...markaTablo('Mouse', 'mouse'), ...kart(rTablo('Mouselar', donanim, r.mouse, { not })),
+    ...markaTablo('Monitör', 'monitor'), ...kart(rTablo('Monitörler', ayrik, ayir(r.monitor, 'monitor'), { not })),
+    ...markaTablo('Klavye', 'klavye'), ...kart(rTablo('Klavyeler', ayrik, ayir(r.klavye, 'klavye'), { not })),
+    ...markaTablo('Mouse', 'mouse'), ...kart(rTablo('Mouselar', ayrik, ayir(r.mouse, 'mouse'), { not })),
     ...markaTablo('Diğer ürün', 'diger'), ...kart(rTablo('Diğer ürünler', [['Ürün', 'ad'], ['Kafe', 'sayi'], ['Adet', 'adet']], r.diger, { not })),
     ...kart(rTablo('Çalışılan firmalar', [['Firma', 'ad'], ['Kafe', 'sayi']], r.firmalar)));
 }
@@ -590,8 +647,10 @@ function sayfa(ad) {
   for (const s of ['form', 'liste', 'rapor', 'ayar']) $('#s-' + s).hidden = s !== ad;
   document.querySelectorAll('nav button').forEach(b => b.dataset.sayfa === ad ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#baslik').textContent = ad === 'form' ? (acik ? 'Kaydı düzenle' : 'Yeni ziyaret') : { liste: 'Kayıtlar', rapor: 'Rapor', ayar: 'Ayarlar' }[ad];
+  if (ad === 'ayar') modelGoster?.();
   if (ad === 'liste') listele();
   if (ad === 'rapor') raporGoster();
+  if (ad === 'ayar' && yonetici) yonetimGoster(oturum, { sor, bildir });
   scrollTo(0, 0);
 }
 async function yenile() {
@@ -607,6 +666,18 @@ const karisik = $('#surum')?.textContent !== window.SURUM && !sessionStorage.get
 if (karisik) { sessionStorage.setItem('yenilendi', '1'); location.reload(); }   // ekran ile kod farklı sürümden
 else korumali(async () => {
   sessionStorage.removeItem('yenilendi');
+  $('#deneme').hidden = !db.DENEME;
+  oturum = await kapidanGec(); yonetici = oturum.rol === 'admin';
+  document.querySelectorAll('[data-admin]').forEach(x => { x.hidden = !yonetici; });
+  $('#kullaniciKart').hidden = !oturum.takimGizli; $('#hesapKart').hidden = !oturum.kisi;
+  $('#hesapAd').textContent = `${oturum.gorunen ?? oturum.ad} (${yonetici ? 'yönetici' : 'kullanıcı'})`;
+  $('#cikisYap').onclick = kilitle;   // yazılanlar ve bekleyen kayıtlar cihazda kalır
+  $('#sifreAc').onclick = () => { $('#sifreKutu').hidden = !$('#sifreKutu').hidden; };
+  $('#sifreKaydet').onclick = korumali(async () => {
+    await sifreDegistir(oturum, $('#sEski').value, $('#sYeni').value, $('#sTekrar').value);
+    for (const i of ['#sEski', '#sYeni', '#sTekrar']) $(i).value = '';
+    $('#sifreKutu').hidden = true; bildir('Şifre değişti.');
+  });
   liste = { ...HAZIR_LISTE, ...await db.ayarOku('liste') };
   seritli = await db.ayarOku('serit') ?? true;
   $('#serit').checked = seritli;
@@ -625,7 +696,8 @@ else korumali(async () => {
     formDoldur(t.v); yeniOnaylandi = !!t.onay; sayfa('form');
     if (doluMu()) bildir('Yarım kalan form geri getirildi.');
   }
-  document.querySelectorAll('[data-liste]').forEach(x => { x.value = liste[x.dataset.liste].join('\n'); });
+  modelGoster = modelEkrani(() => ({ liste, oneriler }), async yeni => { await db.ayarYaz('liste', yeni); liste = yeni; await yenile(); });
+  modelGoster();
 
   let kaydediliyor = false;
   form.addEventListener('submit', async e => {
@@ -692,10 +764,6 @@ else korumali(async () => {
     } catch (h) { $('#excelSonuc').textContent = 'Dosya okunamadı: ' + h.message; }
     e.target.value = '';
   };
-  $('#listeKaydet').onclick = korumali(async () => {
-    liste = Object.fromEntries([...document.querySelectorAll('[data-liste]')].map(x => [x.dataset.liste, x.value.split('\n').map(s => s.trim()).filter(Boolean)]));
-    await db.ayarYaz('liste', liste); await yenile(); bildir('Liste kaydedildi.');
-  });
   $('#gonder').onclick = () => senkronla();
   const kodAc = adres => { $('#dbxAc').href = adres; $('#kodKutu').hidden = false; durumGoster(); };
   $('#baglan').onclick = korumali(async () => kodAc(await dbx.girisBaslat()));
@@ -707,7 +775,7 @@ else korumali(async () => {
   });
   $('#cikis').onclick = korumali(async () => {
     if (await sor('Dropbox bağlantısı kesilsin mi? Kayıtlar bu cihazda kalır.', [['Vazgeç', ''], ['Bağlantıyı kes', 'kes', 'tehlike']]) !== 'kes') return;
-    await dbx.cikis(); bagli = dosyaYok = false; durumGoster();
+    await dbx.cikis(); oturumIzni(null); bagli = dosyaYok = false; durumGoster();
   });
   const ilkYukle = async (buf, sorulsunMu) => {
     const yaz = m => { $('#yuklemeSonuc').textContent = m; };
@@ -738,9 +806,8 @@ else korumali(async () => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) senkronla(); });
   addEventListener('online', agGoster); addEventListener('offline', agGoster); agGoster();
   if (db.DENEME) document.title = 'DENEME - Kafe Ziyaret';
-  $('#deneme').hidden = !db.DENEME;
   bagli = await dbx.bagliMi();
-  const yarimGiris = !bagli && await dbx.girisAdresi();   // kod alınırken uygulama yeniden açıldıysa
+  const yarimGiris = yonetici && !bagli && await dbx.girisAdresi();   // kod alınırken uygulama yeniden açıldıysa
   if (yarimGiris) kodAc(yarimGiris);
   durumGoster();
   document.body.dataset.hazir = '1'; sessionStorage.removeItem('yukleme');

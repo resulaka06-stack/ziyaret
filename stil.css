@@ -1,4 +1,4 @@
-:root{--zemin:#eef2f0;--kart:#fff;--alan:#f7f9f8;--yazi:#14201b;--soluk:#56645e;--cizgi:#d5ddd9;--ana:#0a7d5c;--anaYazi:#fff;--anaSoluk:#e0f2eb;--anaKoyu:#075f46;--uyari:#fff1cf;--uyariYazi:#5e4300;--hata:#a32018;--g1:#0a7d5c;--g2:#f47230;--golge:0 1px 2px #14201b14,0 4px 14px #14201b0d;color-scheme:light dark}
+:root{--zemin:#d6dcd8;--kart:#e9edea;--alan:#f1f4f1;--yazi:#1d2823;--soluk:#4a5751;--cizgi:#bcc7c1;--ana:#0a6b4f;--anaYazi:#fff;--anaSoluk:#cfe2d9;--anaKoyu:#07523d;--uyari:#f3e3bb;--uyariYazi:#5e4300;--hata:#a32018;--g1:#0a7d5c;--g2:#f47230;--golge:0 1px 2px #14201b12;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--zemin:#101614;--kart:#1a2220;--alan:#141b19;--yazi:#e8efec;--soluk:#a2b1aa;--cizgi:#34413c;--ana:#5fd0ab;--anaYazi:#06251b;--anaSoluk:#1f3a31;--anaKoyu:#8fe3c6;--uyari:#40330f;--uyariYazi:#ffe2a0;--hata:#ff9a90;--g1:#23a67f;--g2:#e76624;--golge:none}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
@@ -94,3 +94,15 @@ label.dugme:focus-within{outline:3px solid var(--ana);outline-offset:1px}
 #konum{width:100%;color:var(--ana)}small a{color:var(--ana)}
 #haritaAc{display:block;text-align:center;margin-top:8px}
 .satir>:has(.urun){grid-column:1/-1}.yeniUrun{color:var(--ana);font-weight:600!important}.yeniUrun[aria-selected=true]{color:var(--anaYazi)}
+
+/* Giriş ve kullanıcılar */
+[data-kapi] nav,[data-kapi] main>section:not(#s-kapi){display:none!important}#s-kapi{max-width:520px;margin:0 auto}#s-kapi h2{margin-top:18px}
+@media(min-width:960px){body[data-kapi]{padding-left:0}}
+.kod{font-family:ui-monospace,Consolas,monospace;font-size:.85rem;overflow-wrap:anywhere}
+.kurtarma{font:700 1.25rem/1.7 ui-monospace,Consolas,monospace;text-align:center;padding:12px;border:2px dashed var(--cizgi);border-radius:12px;user-select:text}
+.kisiler{list-style:none;margin:0 0 12px;padding:0}.kisiler li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--cizgi)}.kisiler li div{min-width:0;overflow-wrap:anywhere}.kisiler small{display:block;color:var(--soluk)}
+.rTablo.ayrik th:first-child,.rTablo.ayrik td:first-child{width:27%;overflow-wrap:normal}.rTablo.ayrik th:nth-child(2),.rTablo.ayrik td:nth-child(2){text-align:left;width:41%;overflow-wrap:anywhere}
+.ayir{color:var(--ana);margin:0 8px 8px 0}.ayrildi p{margin:0 0 8px;white-space:pre-line}
+.kisiSec{display:grid;gap:8px;margin:12px 0}
+#mListe{list-style:none;margin:0 0 12px;padding:0}#mListe li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;padding:6px 0;border-bottom:1px solid var(--cizgi)}#mListe li div{min-width:0;overflow-wrap:anywhere}#mListe small{display:block;color:var(--soluk)}
+.kisiSec button{text-align:left}

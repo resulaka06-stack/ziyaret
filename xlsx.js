@@ -144,7 +144,7 @@ export async function excelYaz(buf, kayitlar, fotoAdresi) {
       const uyan = satirlar.filter(s => s.siraNo === String(no));
       if (uyan.length !== 1) { sonuclar.push({ id: k.id, durum: 'hata', mesaj: `Excel'de Sıra No ${no} ${uyan.length ? 'birden fazla' : 'bulunamadı'}.` }); continue; }
       [hedef] = uyan;
-      alanlar = yeniMi ? YAZILAN : k.degisen;
+      alanlar = yeniMi ? (k.yalniz?.length ? k.yalniz : YAZILAN) : k.degisen;   // yalniz: kullanıcının değiştirdikleri
       const cakisan = yeniMi ? [] : alanlar.filter(a => {
         const simdi = a === 'tarih' ? hedef.tarih || hedef.tarihMetin : hedef[a];
         return k.asil && a in k.asil && simdi !== k.asil[a] && simdi !== (k[a] ?? '');

@@ -1,5 +1,5 @@
 // Rapor hesapları. Kayıtları değiştirmez, internetsiz çalışır.
-import { anahtar, ILLER, modelleriAyir, firmalariAyir, guzelEkran, markalariBul, markaAyir, birlestir } from './oneri.js';
+import { anahtar, ILLER, modelleriAyir, firmalariAyir, guzelEkran, markalariBul, markaAyir, birlestir, satirlaraAyir } from './oneri.js';
 
 const IL_ANAHTAR = new Map(ILLER.map(i => [anahtar(i), i]));
 function birHarfFarkli(a, b) {                       // "Kastomonu" -> "Kastamonu"
@@ -27,7 +27,15 @@ function modeller(k, tur) {
   // Adet yalnızca "Model 20 adet, Model 10 adet" biçimi belirsizlik bırakmıyorsa toplanır
   const adetli = parcalar.length > 0 && kesin.every(e => e && modelleriAyir(e[1], tur).length <= 1 && !/\d+\s*adet/i.test(e[1]));
   const ekle = (ad, adet) => { const a = anahtar(ad); if (!a) return; const o = m.get(a) ?? { ad, adet: null }; if (adet != null) o.adet = (o.adet ?? 0) + adet; m.set(a, o); };
-  if (adetli) for (const e of kesin) ekle(sade[tur](modelleriAyir(e[1], tur)[0] ?? (tur === 'ekran' ? guzelEkran(e[1]) : e[1])), +e[2]);
+  // Belirsizlik yoksa satır satır sayılır: kuralların tanımadığı "Gigabyte M27Q", "MSI B450 Tomahawk" da eksik kalmaz
+  const net = satirlaraAyir(metin, tur, k[tur + 'Marka']);
+  if (net) {
+    for (const x of net) {
+      const ad = [x.urun, x.marka, x.model].filter(Boolean).join(' '), t = modelleriAyir(ad, tur)[0];
+      const tam = tur === 'anakart' && t && anahtar(t) !== anahtar(ad) ? x.model.replace(/^prime\s+/i, '') : null;      // "B450 Tomahawk" yalnızca "B450" olmasın
+      ekle(tam ?? sade[tur](t ?? (tur === 'ekran' ? guzelEkran(ad) : ad)), x.adet ? +x.adet : null);
+    }
+  } else if (adetli) for (const e of kesin) ekle(sade[tur](modelleriAyir(e[1], tur)[0] ?? (tur === 'ekran' ? guzelEkran(e[1]) : e[1])), +e[2]);
   else for (const x of modelleriAyir(metin, tur)) ekle(sade[tur](x));
   return m;
 }

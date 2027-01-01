@@ -1,10 +1,17 @@
 // Cihazdaki veritabanı (IndexedDB)
 // ?deneme ile açılınca ayrı veritabanı ve ayrı Dropbox klasörü kullanılır
 export const DENEME = new URLSearchParams(location.search).has('deneme');
-let vt;
+/* Aynı cihazda birden çok hesap: her birinin kayıtları ayrı veritabanında durur, birbirini görmez.
+   '' ilk hesabın yeridir. Sekme kapanana kadar geçerli seçim oturumla birlikte saklanır. */
+const YER = 'yer' + (DENEME ? '-deneme' : '');
+let vt, yer = sessionStorage.getItem(YER) ?? '';
+export function yerSec(y) { if (y === yer) return; yer = y; const e = vt; vt = null; e?.then(d => d.close(), () => {}); }
+export const yerSakla = () => sessionStorage.setItem(YER, yer);
+export const yerUnut = () => sessionStorage.removeItem(YER);
+export const yerim = () => yer;
 function ac() {
   return vt ??= new Promise((ok, hata) => {
-    const i = indexedDB.open(DENEME ? 'kafe-deneme' : 'kafe-ziyaret', 2);
+    const i = indexedDB.open((DENEME ? 'kafe-deneme' : 'kafe-ziyaret') + yer, 2);
     i.onupgradeneeded = e => {
       if (e.oldVersion < 1) {
         i.result.createObjectStore('kayitlar', { keyPath: 'id' });
@@ -38,6 +45,19 @@ export const fotoSahibi = (eski, yeni) => islem('fotolar', 'readwrite', d => {  
 });
 export const ayarOku = ad => islem('ayarlar', 'readonly', d => d.get(ad));
 export const ayarYaz = (ad, v) => islem('ayarlar', 'readwrite', d => d.put(v, ad));
+
+// Kullanıcının zarfı buluta ulaştı. O sırada yeniden düzenlendiyse kayıt beklemeye devam eder.
+export const zarfGitti = (id, guncelleme) => islem('kayitlar', 'readwrite', d => {
+  const i = d.get(id);
+  i.onsuccess = () => {
+    const k = i.result;
+    if (!k) return;
+    k.zarf = true;
+    if (k.guncelleme === guncelleme) { k.durum = 'gonderildi'; delete k.degisen; delete k.asil; delete k.mesaj; delete k.cakisma; }
+    d.put(k);
+  };
+});
+export async function hepsiniSil() { for (const d of ['kayitlar', 'fotolar', 'ayarlar']) await islem(d, 'readwrite', x => x.clear()); }
 
 const bekliyorMu = k => k.durum === 'bekliyor' || k.durum === 'hata';
 export const ALAN = ['sehir', 'kafe', 'yetkili', 'tarih', 'telefon', 'adres', 'pc', 'monitor', 'anakart', 'ekran', 'klavye', 'mouse', 'diger', 'monitorMarka', 'anakartMarka', 'ekranMarka', 'klavyeMarka', 'mouseMarka', 'digerMarka', 'notlar', 'firmalar', 'mail'];

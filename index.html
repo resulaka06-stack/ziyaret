@@ -96,8 +96,18 @@
     <div class="dugmeler"><button id="rYazdir" class="ana">Yazdır / PDF</button><button id="rCsv">Listeyi Excel için indir (CSV)</button></div>
   </section>
   <section id="s-ayar" hidden>
-    <div class="kart"><h2>Uygulama sürümü</h2><p>Sürüm <span id="surum">19</span></p><div class="dugmeler"><button id="guncelle" type="button">Güncellemeyi denetle</button></div><p id="guncelBilgi" class="rNot" role="status"></p></div>
-    <div class="kart"><h2>Dropbox</h2>
+    <div class="kart" id="hesapKart"><h2>Hesap</h2><p id="hesapAd"></p>
+      <div class="dugmeler"><button id="cikisYap" type="button">Çıkış yap</button><button id="sifreAc" type="button">Şifreyi değiştir</button></div>
+      <div id="sifreKutu" hidden>
+        <label>Eski şifre<input id="sEski" type="password" autocomplete="current-password"></label>
+        <label>Yeni şifre (en az 10 karakter)<input id="sYeni" type="password" autocomplete="new-password"></label>
+        <label>Yeni şifre tekrar<input id="sTekrar" type="password" autocomplete="new-password"></label>
+        <button id="sifreKaydet" type="button" class="ana">Şifreyi kaydet</button>
+      </div>
+    </div>
+    <div class="kart" id="kullaniciKart" data-admin hidden><h2>Kullanıcılar</h2><div id="kullanicilar"></div></div>
+    <div class="kart"><h2>Uygulama sürümü</h2><p>Sürüm <span id="surum">37</span></p><div class="dugmeler"><button id="guncelle" type="button">Güncellemeyi denetle</button></div><p id="guncelBilgi" class="rNot" role="status"></p></div>
+    <div class="kart" data-admin><h2>Dropbox</h2>
     <p id="dbxDurum" role="status"></p>
     <p id="alan" hidden></p>
     <button id="baglan" class="ana" hidden>Dropbox’a bağlan</button>
@@ -115,7 +125,7 @@
     <p id="yuklemeSonuc" role="status"></p>
     <button id="cikis" hidden>Bağlantıyı kes</button>
     </div>
-    <div id="yerelExcel" class="kart">
+    <div id="yerelExcel" class="kart" data-admin>
     <h2>Eski kayıtlar</h2>
     <p>Excel dosyasını seçin. Kayıtlar yalnızca bu cihaza alınır, Excel dosyası değişmez.</p>
     <label class="dosya">Excel dosyası seç<input id="excel" type="file" accept=".xlsx"></label>
@@ -125,14 +135,15 @@
     <label class="secenek"><input id="serit" type="checkbox"> Fotoğrafın altına kafe adı, şehir ve tarih yaz</label>
     </div>
     <div class="kart"><h2>Model listesi</h2>
-    <p>Her satıra bir tane yazın. Kayıtlarda kullandığınız modeller ayrıca önerilir.</p>
-    <label>Monitör<textarea data-liste="monitor" rows="6"></textarea></label>
-    <label>Anakart<textarea data-liste="anakart" rows="6"></textarea></label>
-    <label>Ekran kartı<textarea data-liste="ekran" rows="6"></textarea></label>
-    <label>Klavye<textarea data-liste="klavye" rows="6"></textarea></label>
-    <label>Mouse<textarea data-liste="mouse" rows="6"></textarea></label>
-    <label>Firmalar<textarea data-liste="firmalar" rows="4"></textarea></label>
-    <button id="listeKaydet" class="ana">Listeyi kaydet</button>
+    <label>Ürün grubu<select id="mGrup"><option value="monitor">Monitör</option><option value="anakart">Anakart</option><option value="ekran">Ekran kartı</option><option value="klavye">Klavye</option><option value="mouse">Mouse</option><option value="diger">Diğer donanım</option><option value="firmalar">Firmalar</option></select></label>
+    <label id="mMarkaKap">Marka<select id="mMarka"></select></label>
+    <label id="mYeniKap" hidden>Yeni markanın adı<input id="mYeniMarka" maxlength="30" autocomplete="off"></label>
+    <label><span id="mModelAd">Model</span><input id="mModel" maxlength="60" autocomplete="off" spellcheck="false"></label>
+    <div class="dugmeler"><button id="mEkle" type="button" class="ana">Ekle</button></div>
+    <p id="mNot" class="rNot" role="status"></p>
+    <p id="mSayi" class="rNot"></p>
+    <ul id="mListe"></ul>
+    <button id="mDaha" type="button" class="rDaha" hidden></button>
     </div>
   </section>
 </main>

@@ -1,5 +1,5 @@
 // Güncelleme koruması. Sayfa açılırken yeni sürüm devreye girerse eski ekranla yeni kod karışmasın diye baştan yükler.
-window.SURUM = '19';
+window.SURUM = '37';
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
   if (window.yeniSurum) window.yeniSurum(); else location.reload();   // henüz açılmadıysa hemen yenile
 });
