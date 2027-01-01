@@ -1,5 +1,10 @@
 // Güncelleme koruması. Sayfa açılırken yeni sürüm devreye girerse eski ekranla yeni kod karışmasın diye baştan yükler.
-window.SURUM = '38';
+window.SURUM = '39';
+// Deneme adresinden ana ekrana eklenen simge yine denemeyi açsın
+if (new URLSearchParams(location.search).has('deneme')) {
+  document.querySelector('link[rel=manifest]').href = 'manifest-deneme.webmanifest';
+  document.querySelector('meta[name=apple-mobile-web-app-title]').content = 'Kafe Deneme';
+}
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
   if (window.yeniSurum) window.yeniSurum(); else location.reload();   // henüz açılmadıysa hemen yenile
 });

@@ -414,7 +414,9 @@ async function postayiIsle() {
   if (!await gelenAc(oturum)) { postaNotu = liste.length ? '. Gelen kutusu bağlı değil: Ayarlar, Kullanıcılar bölümünden bağlayın' : ''; return; }
   const p = await zarflariAl(oturum, liste);
   if (p.kayitlar.length) {
-    const s = await gonder(dbx.excelDepo, p.kayitlar);
+    const s = await gonder(dbx.excelDepo, p.kayitlar).catch(e => {
+      throw e instanceof dbx.DosyaYok ? new dbx.DosyaYok(`${p.kayitlar.length} kullanıcı kaydı geldi ama Dropbox’ta Excel dosyası yok. Ayarlar’dan Excel dosyasını yükleyince listede görünürler.`) : e;
+    });
     await db.exceldenYenile(await excelOku(s.buf));
     await p.bitir(s.sonuclar);
     const gelen = s.sonuclar.filter(x => x.durum === 'tamam').length; if (gelen) bildir(`${gelen} kullanıcı kaydı geldi.`);
